@@ -587,6 +587,28 @@ describe("markdown-plus links", function()
         assert.is_true(select(1, smart_paste._is_blocked_url("https://169.254.10.20/path")))
       end)
 
+      it("blocks shared IPv4 space including alternate and mapped forms", function()
+        for _, host in ipairs({
+          "100.64.0.0",
+          "100.127.255.255",
+          "0x64400001",
+          "1681915905",
+          "[::ffff:100.64.0.1]",
+          "[::100.64.0.1]",
+        }) do
+          assert.is_true(select(1, smart_paste._is_blocked_url("https://" .. host .. "/")), host)
+        end
+        assert.is_false(select(1, smart_paste._is_blocked_url("https://100.63.255.255/")))
+        assert.is_false(select(1, smart_paste._is_blocked_url("https://100.128.0.0/")))
+      end)
+
+      it("rejects encoded or Unicode hostnames but permits ASCII punycode and encoded paths", function()
+        for _, host in ipairs({ "foo%2Ebar.example", "%31%32%37.0.0.1", "b\195\188cher.example" }) do
+          assert.is_true(select(1, smart_paste._is_blocked_url("https://" .. host .. "/")), host)
+        end
+        assert.is_false(select(1, smart_paste._is_blocked_url("https://xn--bcher-kva.example/a%2Fb")))
+      end)
+
       it("blocks local/private IPv6 ranges", function()
         assert.is_true(select(1, smart_paste._is_blocked_url("https://[::1]/")))
         assert.is_true(select(1, smart_paste._is_blocked_url("https://[fd00::1]/")))
@@ -946,13 +968,15 @@ describe("markdown-plus links", function()
         assert.equals(0, #commands, "blocked loopback aliases must not start an HTTP request")
       end)
 
-      it("blocks noncanonical IPv6 loopback literals after system normalization", function()
+      it("blocks noncanonical IPv6 private literals after system normalization", function()
         local original_system = vim.system
         local original_getaddrinfo = vim.uv.getaddrinfo
         local addresses = {
           ["0:0:0:0:0:0:0:1"] = "::1",
           ["::ffff:7f00:1"] = "::ffff:127.0.0.1",
           ["::7f00:1"] = "::127.0.0.1",
+          ["::ffff:6440:1"] = "::ffff:100.64.0.1",
+          ["::6440:1"] = "::100.64.0.1",
         }
         local commands = {}
         vim.uv.getaddrinfo = function(host, _, _, callback)
@@ -976,12 +1000,12 @@ describe("markdown-plus links", function()
 
         vim.uv.getaddrinfo = original_getaddrinfo
         vim.system = original_system
-        assert.equals(3, #outcomes)
+        assert.equals(5, #outcomes)
         for _, outcome in ipairs(outcomes) do
           assert.is_nil(outcome.html)
           assert.matches("URL blocked", outcome.err)
         end
-        assert.equals(0, #commands, "normalized IPv6 loopback literals must not start an HTTP request")
+        assert.equals(0, #commands, "normalized private IPv6 literals must not start an HTTP request")
       end)
 
       it("blocks hostnames that resolve to a private address before invoking curl", function()
@@ -1014,6 +1038,146 @@ describe("markdown-plus links", function()
         assert.is_nil(callback_html)
         assert.matches("URL blocked", callback_err)
         assert.equals(0, #commands)
+      end)
+
+      it("blocks shared-space DNS answers before invoking curl", function()
+        local original_system = vim.system
+        local original_getaddrinfo = vim.uv.getaddrinfo
+        local calls = 0
+        local outcomes = {}
+        vim.system = function()
+          calls = calls + 1
+        end
+        for _, entry in ipairs({
+          { family = "inet", addr = "100.64.0.1" },
+          { family = "inet6", addr = "::ffff:100.127.255.255" },
+        }) do
+          vim.uv.getaddrinfo = function(_, _, _, callback)
+            callback(nil, { entry })
+          end
+          http_fetch.fetch_html_async("https://public.example.test/", 2, function(html, err)
+            outcomes[#outcomes + 1] = { html = html, err = err }
+          end)
+        end
+        vim.uv.getaddrinfo = original_getaddrinfo
+        vim.system = original_system
+
+        assert.equals(2, #outcomes)
+        for _, outcome in ipairs(outcomes) do
+          assert.is_nil(outcome.html)
+          assert.matches("URL blocked", outcome.err)
+        end
+        assert.equals(0, calls)
+      end)
+
+      it("rejects encoded and Unicode hosts before DNS or curl", function()
+        local original_system = vim.system
+        local original_getaddrinfo = vim.uv.getaddrinfo
+        local dns_calls = 0
+        local curl_calls = 0
+        local outcomes = {}
+        vim.uv.getaddrinfo = function(_, _, _, callback)
+          dns_calls = dns_calls + 1
+          callback(nil, { { family = "inet", addr = "93.184.216.34" } })
+        end
+        vim.system = function(command, options, callback)
+          curl_calls = curl_calls + 1
+          return complete_system(options, callback, {
+            code = 0,
+            stdout = vim.tbl_contains(command, "--head") and "200\n" or "<title>unexpected</title>",
+            stderr = "",
+          })
+        end
+        for _, host in ipairs({ "foo%2Ebar.example", "%31%32%37.0.0.1", "b\195\188cher.example" }) do
+          http_fetch.fetch_html_async("https://" .. host .. "/", 2, function(html, err)
+            outcomes[#outcomes + 1] = { html = html, err = err }
+          end)
+        end
+        vim.uv.getaddrinfo = original_getaddrinfo
+        vim.system = original_system
+
+        assert.equals(3, #outcomes)
+        for _, outcome in ipairs(outcomes) do
+          assert.is_nil(outcome.html)
+          assert.matches("URL blocked", outcome.err)
+        end
+        assert.equals(0, dns_calls)
+        assert.equals(0, curl_calls)
+      end)
+
+      it("resolves and pins a punycode hostname while preserving encoded paths", function()
+        local original_system = vim.system
+        local original_getaddrinfo = vim.uv.getaddrinfo
+        local dns_host
+        local commands = {}
+        local callback_html
+        local callback_err
+        vim.uv.getaddrinfo = function(host, _, _, callback)
+          dns_host = host
+          callback(nil, { { family = "inet", addr = "93.184.216.34" } })
+        end
+        vim.system = function(command, options, callback)
+          commands[#commands + 1] = command
+          return complete_system(options, callback, {
+            code = 0,
+            stdout = vim.tbl_contains(command, "--head") and "200\n" or "<title>safe</title>",
+            stderr = "",
+          })
+        end
+        http_fetch.fetch_html_async("https://xn--bcher-kva.example/a%2Fb", 2, function(html, err)
+          callback_html = html
+          callback_err = err
+        end)
+        vim.uv.getaddrinfo = original_getaddrinfo
+        vim.system = original_system
+
+        assert.is_nil(callback_err)
+        assert.equals("<title>safe</title>", callback_html)
+        assert.equals("xn--bcher-kva.example", dns_host)
+        assert.equals(2, #commands)
+        for _, command in ipairs(commands) do
+          local resolve_index = vim.fn.index(command, "--resolve") + 1
+          assert.is_true(resolve_index > 0)
+          assert.equals("xn--bcher-kva.example:443:93.184.216.34", command[resolve_index + 1])
+          assert.equals("https://xn--bcher-kva.example/a%2Fb", command[#command])
+        end
+      end)
+
+      it("rejects unsafe redirect hosts and shared-space redirect DNS answers", function()
+        local original_system = vim.system
+        local original_getaddrinfo = vim.uv.getaddrinfo
+        local target
+        local curl_calls = 0
+        local outcomes = {}
+        vim.uv.getaddrinfo = function(host, _, _, callback)
+          local ip = host == "public.example.test" and "93.184.216.34" or "100.64.0.1"
+          callback(nil, { { family = "inet", addr = ip } })
+        end
+        vim.system = function(command, options, callback)
+          curl_calls = curl_calls + 1
+          local stdout = vim.tbl_contains(command, "--head") and ("302\n" .. target) or "<title>unexpected</title>"
+          return complete_system(options, callback, { code = 0, stdout = stdout, stderr = "" })
+        end
+        for _, url in ipairs({
+          "https://100.64.0.1/",
+          "https://foo%2Ebar.example/",
+          "https://b\195\188cher.example/",
+          "https://redirect.example.test/",
+        }) do
+          target = url
+          http_fetch.fetch_html_async("https://public.example.test/", 2, function(html, err)
+            outcomes[#outcomes + 1] = { html = html, err = err }
+          end)
+        end
+        vim.uv.getaddrinfo = original_getaddrinfo
+        vim.system = original_system
+
+        assert.equals(4, #outcomes)
+        for _, outcome in ipairs(outcomes) do
+          assert.is_nil(outcome.html)
+          assert.matches("redirect target blocked", outcome.err)
+        end
+        assert.equals(4, curl_calls)
       end)
 
       it("rejects mixed public and private DNS answers in either order", function()

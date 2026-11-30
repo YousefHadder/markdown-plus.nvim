@@ -1130,6 +1130,8 @@ Requirements:
 Security:
 - Local/private IPv4 and IPv6 destinations are blocked, including alternate
   numeric IPv4 spellings and localhost names with a trailing root dot.
+- Shared IPv4 space (100.64.0.0/10) is blocked. Hostnames must use ASCII or
+  punycode without percent encoding.
 - Hostnames are resolved before fetching. Private results are rejected, and
   public results are pinned for each request and redirect hop.
 - Fetches bypass curl proxy settings so the checked destination is the one
