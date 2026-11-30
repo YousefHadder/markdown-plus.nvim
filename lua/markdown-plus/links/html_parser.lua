@@ -18,6 +18,90 @@ function M.html_unescape(s)
   return s
 end
 
+---Check whether a byte is HTML whitespace
+---@param byte integer|nil Character byte
+---@return boolean
+local function is_html_space(byte)
+  return byte == 32 or byte == 9 or byte == 10 or byte == 12 or byte == 13
+end
+
+---Extract the relevant title attributes from a meta tag without scanning beyond it
+---@param tag string HTML meta tag
+---@return string|nil title, string|nil source
+local function parse_meta_title(tag)
+  local attributes = {}
+  local position = 6
+
+  while position < #tag do
+    local byte = tag:byte(position)
+    if is_html_space(byte) or byte == 47 then
+      position = position + 1
+    else
+      local name_start = position
+      while position < #tag do
+        byte = tag:byte(position)
+        if is_html_space(byte) or byte == 61 or byte == 47 or byte == 62 then
+          break
+        end
+        position = position + 1
+      end
+
+      if position == name_start then
+        position = position + 1
+      else
+        local name = tag:sub(name_start, position - 1)
+        while is_html_space(tag:byte(position)) do
+          position = position + 1
+        end
+
+        if tag:byte(position) == 61 then
+          position = position + 1
+          while is_html_space(tag:byte(position)) do
+            position = position + 1
+          end
+
+          local quote = tag:byte(position)
+          if quote == 34 or quote == 39 then
+            local value_start = position + 1
+            local value_end = tag:find(string.char(quote), value_start, true)
+            if not value_end then
+              break
+            end
+
+            if (name == "property" or name == "name" or name == "content") and not attributes[name] then
+              attributes[name] = tag:sub(value_start, value_end - 1)
+            end
+            position = value_end + 1
+          else
+            while position < #tag and not is_html_space(tag:byte(position)) and tag:byte(position) ~= 62 do
+              position = position + 1
+            end
+          end
+        end
+      end
+    end
+  end
+
+  local content = attributes.content
+  if not content then
+    return nil
+  end
+
+  content = vim.trim(M.html_unescape(content))
+  if content == "" then
+    return nil
+  end
+
+  if attributes.property == "og:title" then
+    return content, "og"
+  end
+  if attributes.name == "twitter:title" then
+    return content, "twitter"
+  end
+
+  return nil
+end
+
 ---Extract title from HTML content
 ---Tries og:title, twitter:title, then <title> tag
 ---@param html string HTML content
@@ -30,34 +114,32 @@ function M.parse_title(html)
   -- Normalize newlines
   local h = html:gsub("\r\n", "\n")
 
-  ---Try to extract content from a meta tag pattern
-  ---@param pattern string Lua pattern
-  ---@return string|nil
-  local function meta_content(pattern)
-    local content = h:match(pattern)
-    if content then
-      content = vim.trim(M.html_unescape(content))
-      if content ~= "" then
-        return content
-      end
+  local twitter_title
+  local position = 1
+  while true do
+    local tag_start = h:find("<meta", position, true)
+    if not tag_start then
+      break
     end
-    return nil
+
+    local tag_end = h:find(">", tag_start + 5, true)
+    if not tag_end then
+      break
+    end
+
+    local title, source = parse_meta_title(h:sub(tag_start, tag_end))
+    if source == "og" then
+      return title
+    end
+    if source == "twitter" and not twitter_title then
+      twitter_title = title
+    end
+
+    position = tag_end + 1
   end
 
-  -- Try og:title (property=) - handles different attribute orders
-  local og = meta_content("<meta[^>]-property=[\"']og:title[\"'][^>]-content=[\"']([^\"']-)[\"'][^>]->")
-    or meta_content("<meta[^>]-content=[\"']([^\"']-)[\"'][^>]-property=[\"']og:title[\"'][^>]->")
-
-  if og then
-    return og
-  end
-
-  -- Try twitter:title (name=)
-  local tw = meta_content("<meta[^>]-name=[\"']twitter:title[\"'][^>]-content=[\"']([^\"']-)[\"'][^>]->")
-    or meta_content("<meta[^>]-content=[\"']([^\"']-)[\"'][^>]-name=[\"']twitter:title[\"'][^>]->")
-
-  if tw then
-    return tw
+  if twitter_title then
+    return twitter_title
   end
 
   -- Try <title> tag (case-insensitive)
