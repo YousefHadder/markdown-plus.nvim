@@ -25,6 +25,12 @@ local function is_html_space(byte)
   return byte == 32 or byte == 9 or byte == 10 or byte == 12 or byte == 13
 end
 
+---@param byte integer|nil Character byte
+---@return boolean
+local function is_ascii_alpha(byte)
+  return byte ~= nil and ((byte >= 65 and byte <= 90) or (byte >= 97 and byte <= 122))
+end
+
 ---Find the closing angle bracket while respecting quoted attribute values
 ---@param html string HTML document
 ---@param tag_start integer Start of the meta tag
@@ -114,19 +120,19 @@ local function find_next_meta_tag(html, lower_html, position)
       else
         local closing_tag = first_byte == 47
         local name_start = markup_start + (closing_tag and 2 or 1)
-        local name_end = name_start
-
-        while name_end <= #html do
-          local byte = html:byte(name_end)
-          if is_html_space(byte) or byte == 47 or byte == 62 then
-            break
-          end
-          name_end = name_end + 1
-        end
-
-        if name_end == name_start then
+        if not is_ascii_alpha(html:byte(name_start)) then
           position = markup_start + 1
         else
+          local name_end = name_start
+
+          while name_end <= #html do
+            local byte = html:byte(name_end)
+            if is_html_space(byte) or byte == 47 or byte == 62 then
+              break
+            end
+            name_end = name_end + 1
+          end
+
           local tag_name = html:sub(name_start, name_end - 1):lower()
           local tag_end = find_tag_end(html, markup_start)
           if not tag_end then
