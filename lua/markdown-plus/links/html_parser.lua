@@ -25,6 +25,31 @@ local function is_html_space(byte)
   return byte == 32 or byte == 9 or byte == 10 or byte == 12 or byte == 13
 end
 
+---Find the closing angle bracket while respecting quoted attribute values
+---@param html string HTML document
+---@param tag_start integer Start of the meta tag
+---@return integer|nil Tag end position
+local function find_tag_end(html, tag_start)
+  local quote
+  local position = tag_start + 5
+
+  while position <= #html do
+    local byte = html:byte(position)
+    if quote then
+      if byte == quote then
+        quote = nil
+      end
+    elseif byte == 34 or byte == 39 then
+      quote = byte
+    elseif byte == 62 then
+      return position
+    end
+    position = position + 1
+  end
+
+  return nil
+end
+
 ---Extract the relevant title attributes from a meta tag without scanning beyond it
 ---@param tag string HTML meta tag
 ---@return string|nil title, string|nil source
@@ -122,7 +147,7 @@ function M.parse_title(html)
       break
     end
 
-    local tag_end = h:find(">", tag_start + 5, true)
+    local tag_end = find_tag_end(h, tag_start)
     if not tag_end then
       break
     end

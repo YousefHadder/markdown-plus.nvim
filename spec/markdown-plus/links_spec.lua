@@ -1604,6 +1604,19 @@ describe("markdown-plus links", function()
         assert.equals("Twitter Title", smart_paste._parse_title(html))
       end)
 
+      it("preserves greater-than characters in quoted meta titles", function()
+        local cases = {
+          { [[<meta property="og:title" content="A > B">]], "A > B" },
+          { [[<meta content='A > B' property='og:title'>]], "A > B" },
+          { [[<meta name="twitter:title" content="A > B">]], "A > B" },
+          { [[<meta content='A > B' name='twitter:title'>]], "A > B" },
+        }
+
+        for _, case in ipairs(cases) do
+          assert.equals(case[2], smart_paste._parse_title(case[1]))
+        end
+      end)
+
       it("handles repeated unterminated meta prefixes", function()
         local html = string.rep("<meta ", 20000) .. "<title>Fallback Title</title>"
         assert.equals("Fallback Title", smart_paste._parse_title(html))
