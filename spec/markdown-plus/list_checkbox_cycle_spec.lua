@@ -89,10 +89,19 @@ describe("markdown-plus checkbox cycle", function()
       assert.are.equal("- [ ] cancelled", cycle("- [-] cancelled"))
     end)
 
-    it("behaves like toggle with the default states", function()
+    it("matches toggle for listed states with the default cycle", function()
       markdown_plus.config.list.checkbox_states = nil
       assert.are.equal("- [x] task", cycle("- [ ] task"))
+      assert.are.equal("- [ ] task", cycle("- [x] task"))
       assert.are.equal("1. [ ] task", cycle("1. [X] task"))
+    end)
+
+    it("cycles unlisted states to unchecked rather than checked with the default cycle", function()
+      markdown_plus.config.list.checkbox_states = nil
+      assert.are.equal("- [ ] task", cycle("- [-] task"))
+      set_lines({ "- [-] task" })
+      list.toggle_checkbox_on_line(1)
+      assert.are.same({ "- [x] task" }, get_lines())
     end)
 
     it("works with ordered and letter lists", function()
@@ -198,6 +207,37 @@ describe("markdown-plus checkbox cycle", function()
       set_lines({ "- [ ] parent", "  - [-] cancelled", "  - [/] two" })
       list.cycle_checkbox_on_line(3)
       assert.are.same({ "- [x] parent", "  - [-] cancelled", "  - [x] two" }, get_lines())
+    end)
+  end)
+
+  describe("with checkbox_sync and multiple in-between states", function()
+    before_each(function()
+      markdown_plus.config.list.checkbox_sync = true
+      markdown_plus.config.list.checkbox_states = { " ", "/", "-", "x" }
+    end)
+
+    it("preserves the parent's second in-between state while progress is mixed", function()
+      set_lines({ "- [-] parent", "  - [ ] one", "  - [x] two" })
+      list.cycle_checkbox_on_line(2)
+      assert.are.same({ "- [-] parent", "  - [/] one", "  - [x] two" }, get_lines())
+    end)
+
+    it("uses the first in-between state when an endpoint becomes mixed", function()
+      set_lines({ "- [x] parent", "  - [x] one", "  - [x] two" })
+      list.cycle_checkbox_on_line(2)
+      assert.are.same({ "- [/] parent", "  - [ ] one", "  - [x] two" }, get_lines())
+    end)
+
+    it("checks the parent when its last in-between child finishes", function()
+      set_lines({ "- [-] parent", "  - [-] one", "  - [x] two" })
+      list.cycle_checkbox_on_line(2)
+      assert.are.same({ "- [x] parent", "  - [x] one", "  - [x] two" }, get_lines())
+    end)
+
+    it("unchecks the parent when all children are open again", function()
+      set_lines({ "- [-] parent", "  - [x] one", "  - [ ] two" })
+      list.cycle_checkbox_on_line(2)
+      assert.are.same({ "- [ ] parent", "  - [ ] one", "  - [ ] two" }, get_lines())
     end)
   end)
 

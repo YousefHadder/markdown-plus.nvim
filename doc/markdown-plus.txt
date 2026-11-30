@@ -482,9 +482,8 @@ Keep nested tasks consistent when toggling a checkbox. Disabled by default:
 <
 
 When enabled, every checkbox toggle (normal, visual and insert mode) also:
-- Sets all descendants of the toggled item to its new state
-- Recomputes its ancestors: checked when all their children are checked,
-  unchecked otherwise
+- Sets managed descendants of the toggled item to its new state
+- Recomputes its ancestors from their managed children
 
 >markdown
     - [ ] Release                         - [x] Release
@@ -512,9 +511,10 @@ restored by undo or redo is never re-synced. Edits that only change an item's
 text are ignored.
 
 Details:
-- Only `[ ]`, `[x]` and `[X]` are synced. Custom states such as `[-]` are
-  never rewritten, their children are left alone, and they do not count
-  towards their parent's state.
+- Sync manages `[ ]`, `[x]`/`[X]`, and any configured in-between states
+  (|markdown-plus-checkbox-states|). Unlisted states are not rewritten by
+  sync, do not count towards their parent's state, and block downward sync
+  into their subtree.
 - List items without a checkbox are looked through, so a task nested under
   a plain item still belongs to the task above it.
 - Adding a checkbox to a plain item does not change its children.
@@ -523,9 +523,11 @@ Details:
 - Completion timestamps (|markdown-plus-checkbox-completion|) are added and
   removed on synced items too.
 - Tasks inside fenced code blocks are ignored.
-- With in-between states (|markdown-plus-checkbox-states|), a parent whose
-  children are partly done gets the first in-between state, and only the
-  first and last states are pushed down to children.
+- A parent is checked when all its managed children are checked and
+  unchecked when all are unchecked. For mixed progress, it keeps its
+  current in-between state or uses the first one configured (unchecked
+  if none is configured). Only changes to the first or last state are
+  pushed down to children.
 
 CHECKBOX STATES ~
                                                 *markdown-plus-checkbox-states*
@@ -551,10 +553,10 @@ The cycle has no insert mode default; map one yourself if you want it:
 <
 
 The list must start with `' '` and end with `'x'`; anything in between is an
-in-between state. Each state is a single character. States that are not in
-the list (for example `[-]`) start over at the first state. The default
-`{ ' ', 'x' }` makes cycling the same as toggling. The toggle action
-(`<localleader>mx`) is unchanged: it still switches between `[ ]` and `[x]`.
+in-between state. Each state is a single character. With the default
+`{ ' ', 'x' }`, cycling and toggling agree for `[ ]` and `[x]`/`[X]`.
+Cycling an unlisted state (for example `[-]` with the default list) resets
+it to `[ ]`; toggling it with `<localleader>mx` changes it to `[x]`.
 
 AUTO-CONTINUATION ~
 

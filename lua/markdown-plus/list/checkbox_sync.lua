@@ -51,7 +51,7 @@ local function normalize(state)
 end
 
 ---Check whether sync may read and rewrite a checkbox state.
----Only configured states are managed; custom states such as `[-]` or `[?]` belong to the user.
+---Only configured states are managed, with `[X]` treated as `[x]`.
 ---@param state string|nil
 ---@param states? string[] Configured checkbox states (default: `{ " ", "x" }`)
 ---@return boolean
@@ -168,8 +168,8 @@ end
 ---Items toggled to the first or last state push it down to their descendants (except descendants
 ---that were toggled themselves), structural changes mark their item for recomputation, then every
 ---marked item and every ancestor is recomputed from its children: last state when all of them are
----done, first state when none has started, and the first in-between state (or the first state when
----there is none) otherwise.
+---done and first state when none has started. For mixed progress, keep an existing in-between
+---state or use the first in-between state (the first state if there is none).
 ---@param lines string[] All buffer lines, after the toggles were applied
 ---@param changes markdown-plus.list.CheckboxChange[] Toggled or moved list items
 ---@param states? string[] Configured checkbox states (default: `{ " ", "x" }`)
@@ -177,7 +177,7 @@ end
 function M.plan(lines, changes, states)
   states = states or M.DEFAULT_STATES
   local first, last = states[1], states[#states]
-  local partial = #states > 2 and states[2] or first
+  local default_partial = #states > 2 and states[2] or first
   local nodes = M.build_tree(lines)
   local toggled = {}
   for _, change in ipairs(changes) do
@@ -259,7 +259,14 @@ function M.plan(lines, changes, states)
         end
       end
       if total > 0 then
-        set_state(node, done == total and last or open == total and first or partial)
+        local parent_state = normalize(node.state)
+        if done == total then
+          set_state(node, last)
+        elseif open == total then
+          set_state(node, first)
+        elseif parent_state == first or parent_state == last then
+          set_state(node, default_partial)
+        end
       end
     end
   end
