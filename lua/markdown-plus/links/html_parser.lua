@@ -56,17 +56,21 @@ end
 ---@return integer|nil Meta tag start position
 local function find_next_meta_start(html, position)
   while true do
-    local tag_start = html:find("<meta", position, true)
-    local comment_start = html:find("<!--", position, true)
+    local markup_start = html:find("<", position, true)
+    if not markup_start then
+      return nil
+    end
 
-    if comment_start and (not tag_start or comment_start < tag_start) then
-      local comment_end = html:find("-->", comment_start + 4, true)
+    if html:sub(markup_start, markup_start + 3) == "<!--" then
+      local comment_end = html:find("-->", markup_start + 4, true)
       if not comment_end then
         return nil
       end
       position = comment_end + 3
+    elseif html:sub(markup_start, markup_start + 4) == "<meta" then
+      return markup_start
     else
-      return tag_start
+      position = markup_start + 1
     end
   end
 end

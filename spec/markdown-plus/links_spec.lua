@@ -1626,6 +1626,18 @@ describe("markdown-plus links", function()
         local html = string.rep("<meta ", 20000) .. "<title>Fallback Title</title>"
         assert.equals("Fallback Title", smart_paste._parse_title(html))
       end)
+
+      it("handles many complete non-title meta tags", function()
+        local html = string.rep([[<meta name="description" content="unrelated">]], 10000)
+          .. [[<meta property="og:title" content="Share title">]]
+        assert.equals("Share title", smart_paste._parse_title(html))
+      end)
+
+      it("handles many comments before title metadata", function()
+        local html = string.rep([[<!-- <meta isn't used here> -->]], 10000)
+          .. [[<meta property="og:title" content="Share title">]]
+        assert.equals("Share title", smart_paste._parse_title(html))
+      end)
     end)
 
     describe("_url_needs_brackets", function()
