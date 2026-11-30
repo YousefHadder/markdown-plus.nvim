@@ -1622,6 +1622,16 @@ describe("markdown-plus links", function()
         assert.equals("Share title", smart_paste._parse_title(html))
       end)
 
+      it("ignores comment markers inside quoted attributes", function()
+        local html = [[<div data-comment="<!--"><meta property="og:title" content="Share title">]]
+        assert.equals("Share title", smart_paste._parse_title(html))
+      end)
+
+      it("ignores comment markers inside script text", function()
+        local html = [[<script>const text = "<!--";</script><meta property="og:title" content="Share title">]]
+        assert.equals("Share title", smart_paste._parse_title(html))
+      end)
+
       it("handles repeated unterminated meta prefixes", function()
         local html = string.rep("<meta ", 20000) .. "<title>Fallback Title</title>"
         assert.equals("Fallback Title", smart_paste._parse_title(html))

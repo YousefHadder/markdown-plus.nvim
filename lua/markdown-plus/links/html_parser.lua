@@ -31,7 +31,7 @@ end
 ---@return integer|nil Tag end position
 local function find_tag_end(html, tag_start)
   local quote
-  local position = tag_start + 5
+  local position = tag_start + 1
 
   while position <= #html do
     local byte = html:byte(position)
@@ -50,11 +50,47 @@ local function find_tag_end(html, tag_start)
   return nil
 end
 
----Find the next meta tag while skipping HTML comments
+---Find the end tag for an element whose contents are raw text
 ---@param html string HTML document
+---@param lower_html string Lowercase HTML document
+---@param tag_name string Raw-text element name
 ---@param position integer Search position
----@return integer|nil Meta tag start position
-local function find_next_meta_start(html, position)
+---@return integer|nil End tag end position
+local function find_raw_text_end(html, lower_html, tag_name, position)
+  local closing_tag = "</" .. tag_name
+
+  while true do
+    local closing_start = lower_html:find(closing_tag, position, true)
+    if not closing_start then
+      return nil
+    end
+
+    local next_byte = lower_html:byte(closing_start + #closing_tag)
+    if next_byte == 62 or next_byte == 47 or is_html_space(next_byte) then
+      return find_tag_end(html, closing_start)
+    end
+
+    position = closing_start + 2
+  end
+end
+
+local RAW_TEXT_TAGS = {
+  iframe = true,
+  noembed = true,
+  noframes = true,
+  script = true,
+  style = true,
+  textarea = true,
+  title = true,
+  xmp = true,
+}
+
+---Find the next meta tag while skipping comments and non-meta element contents
+---@param html string HTML document
+---@param lower_html string Lowercase HTML document
+---@param position integer Search position
+---@return integer|nil start, integer|nil finish
+local function find_next_meta_tag(html, lower_html, position)
   while true do
     local markup_start = html:find("<", position, true)
     if not markup_start then
@@ -67,10 +103,51 @@ local function find_next_meta_start(html, position)
         return nil
       end
       position = comment_end + 3
-    elseif html:sub(markup_start, markup_start + 4) == "<meta" then
-      return markup_start
     else
-      position = markup_start + 1
+      local first_byte = html:byte(markup_start + 1)
+      if first_byte == 33 or first_byte == 63 then
+        local markup_end = find_tag_end(html, markup_start)
+        if not markup_end then
+          return nil
+        end
+        position = markup_end + 1
+      else
+        local closing_tag = first_byte == 47
+        local name_start = markup_start + (closing_tag and 2 or 1)
+        local name_end = name_start
+
+        while name_end <= #html do
+          local byte = html:byte(name_end)
+          if is_html_space(byte) or byte == 47 or byte == 62 then
+            break
+          end
+          name_end = name_end + 1
+        end
+
+        if name_end == name_start then
+          position = markup_start + 1
+        else
+          local tag_name = html:sub(name_start, name_end - 1):lower()
+          local tag_end = find_tag_end(html, markup_start)
+          if not tag_end then
+            return nil
+          end
+
+          if not closing_tag and tag_name == "meta" then
+            return markup_start, tag_end
+          end
+
+          if not closing_tag and RAW_TEXT_TAGS[tag_name] then
+            local raw_text_end = find_raw_text_end(html, lower_html, tag_name, tag_end + 1)
+            if not raw_text_end then
+              return nil
+            end
+            position = raw_text_end + 1
+          else
+            position = tag_end + 1
+          end
+        end
+      end
     end
   end
 end
@@ -163,17 +240,13 @@ function M.parse_title(html)
 
   -- Normalize newlines
   local h = html:gsub("\r\n", "\n")
+  local lower_h = h:lower()
 
   local twitter_title
   local position = 1
   while true do
-    local tag_start = find_next_meta_start(h, position)
+    local tag_start, tag_end = find_next_meta_tag(h, lower_h, position)
     if not tag_start then
-      break
-    end
-
-    local tag_end = find_tag_end(h, tag_start)
-    if not tag_end then
       break
     end
 
