@@ -178,6 +178,7 @@ function M.is_private_ipv4(host)
 
   return a == 10
     or a == 127
+    or (a == 100 and b >= 64 and b <= 127)
     or (a == 169 and b == 254)
     or (a == 172 and b >= 16 and b <= 31)
     or (a == 192 and b == 168)
@@ -225,6 +226,10 @@ function M.is_blocked_host(host)
 
   if normalized == "" or normalized:sub(-1) == "." then
     return true, "invalid URL host"
+  end
+
+  if normalized:find("%", 1, true) or normalized:find("[\128-\255]") then
+    return true, "host must use ASCII/punycode without percent encoding"
   end
 
   if normalized == "localhost" or normalized:match("%.localhost$") then
