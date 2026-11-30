@@ -482,9 +482,8 @@ Keep nested tasks consistent when toggling a checkbox. Disabled by default:
 <
 
 When enabled, every checkbox toggle (normal, visual and insert mode) also:
-- Sets all descendants of the toggled item to its new state
-- Recomputes its ancestors: checked when all their children are checked,
-  unchecked otherwise
+- Sets managed descendants of the toggled item to its new state
+- Recomputes its ancestors from their managed children
 
 >markdown
     - [ ] Release                         - [x] Release
@@ -512,9 +511,10 @@ restored by undo or redo is never re-synced. Edits that only change an item's
 text are ignored.
 
 Details:
-- Only `[ ]`, `[x]` and `[X]` are synced. Custom states such as `[-]` are
-  never rewritten, their children are left alone, and they do not count
-  towards their parent's state.
+- Sync manages `[ ]`, `[x]`/`[X]`, and any configured in-between states
+  (|markdown-plus-checkbox-states|). Unlisted states are not rewritten by
+  sync, do not count towards their parent's state, and block downward sync
+  into their subtree.
 - List items without a checkbox are looked through, so a task nested under
   a plain item still belongs to the task above it.
 - Adding a checkbox to a plain item does not change its children.
@@ -523,6 +523,40 @@ Details:
 - Completion timestamps (|markdown-plus-checkbox-completion|) are added and
   removed on synced items too.
 - Tasks inside fenced code blocks are ignored.
+- A parent is checked when all its managed children are checked and
+  unchecked when all are unchecked. For mixed progress, it keeps its
+  current in-between state or uses the first one configured (unchecked
+  if none is configured). Only changes to the first or last state are
+  pushed down to children.
+
+CHECKBOX STATES ~
+                                                *markdown-plus-checkbox-states*
+
+`<localleader>mX` in normal and visual mode
+(`<Plug>(MarkdownPlusCycleCheckbox)`) steps a checkbox through
+`list.checkbox_states`, adding a checkbox to plain list items:
+>lua
+    require('markdown-plus').setup({
+      list = {
+        checkbox_states = { ' ', '/', 'x' },  -- unchecked, in progress, done
+      },
+    })
+<
+
+>markdown
+    - [ ] Task  <localleader>mX  →  - [/] Task  <localleader>mX  →  - [x] Task
+<
+
+The cycle has no insert mode default; map one yourself if you want it:
+>lua
+    vim.keymap.set('i', '<A-x>', '<Plug>(MarkdownPlusCycleCheckbox)')
+<
+
+The list must start with `' '` and end with `'x'`; anything in between is an
+in-between state. Each state is a single character. With the default
+`{ ' ', 'x' }`, cycling and toggling agree for `[ ]` and `[x]`/`[X]`.
+Cycling an unlisted state (for example `[-]` with the default list) resets
+it to `[ ]`; toggling it with `<localleader>mx` changes it to `[x]`.
 
 AUTO-CONTINUATION ~
 
@@ -1762,6 +1796,7 @@ The plugin can be configured through the setup function:
         whitespace = 'single',        -- 'single' (one space) | 'shiftwidth' (align to block)
         whitespace_width = 4,         -- Block width used when whitespace = 'shiftwidth'
         checkbox_sync = false,        -- Update parent and child checkboxes on toggle and edit
+        checkbox_states = { ' ', 'x' }, -- States the cycle action steps through
         checkbox_completion = {
           enabled = false,            -- Add timestamps when checking tasks
           format = 'emoji',           -- 'emoji', 'comment', 'dataview', 'parenthetical'
@@ -1986,6 +2021,7 @@ LIST MANAGEMENT ~
     <Plug>(MarkdownPlusNewListItemBelow)   - New item below (n)
     <Plug>(MarkdownPlusNewListItemAbove)   - New item above (n)
     <Plug>(MarkdownPlusToggleCheckbox)     - Toggle checkbox (n, x, i)
+    <Plug>(MarkdownPlusCycleCheckbox)      - Cycle checkbox state (n, x, i)
     <Plug>(MarkdownPlusToggleListPick)     - Toggle list, pick type with next key (n, x)
     <Plug>(MarkdownPlusToggleListUnordered) - Toggle unordered list (n, x) [<localleader>ltu]
     <Plug>(MarkdownPlusToggleListOrdered)  - Toggle ordered list (n, x) [<localleader>ltn]
