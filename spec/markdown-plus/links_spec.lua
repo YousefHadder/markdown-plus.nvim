@@ -1617,6 +1617,11 @@ describe("markdown-plus links", function()
         end
       end)
 
+      it("ignores malformed meta prefixes inside HTML comments", function()
+        local html = [[<!-- <meta isn't used here> --><meta property="og:title" content="Share title">]]
+        assert.equals("Share title", smart_paste._parse_title(html))
+      end)
+
       it("handles repeated unterminated meta prefixes", function()
         local html = string.rep("<meta ", 20000) .. "<title>Fallback Title</title>"
         assert.equals("Fallback Title", smart_paste._parse_title(html))

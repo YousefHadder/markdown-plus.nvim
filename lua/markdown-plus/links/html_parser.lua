@@ -50,6 +50,27 @@ local function find_tag_end(html, tag_start)
   return nil
 end
 
+---Find the next meta tag while skipping HTML comments
+---@param html string HTML document
+---@param position integer Search position
+---@return integer|nil Meta tag start position
+local function find_next_meta_start(html, position)
+  while true do
+    local tag_start = html:find("<meta", position, true)
+    local comment_start = html:find("<!--", position, true)
+
+    if comment_start and (not tag_start or comment_start < tag_start) then
+      local comment_end = html:find("-->", comment_start + 4, true)
+      if not comment_end then
+        return nil
+      end
+      position = comment_end + 3
+    else
+      return tag_start
+    end
+  end
+end
+
 ---Extract the relevant title attributes from a meta tag without scanning beyond it
 ---@param tag string HTML meta tag
 ---@return string|nil title, string|nil source
@@ -142,7 +163,7 @@ function M.parse_title(html)
   local twitter_title
   local position = 1
   while true do
-    local tag_start = h:find("<meta", position, true)
+    local tag_start = find_next_meta_start(h, position)
     if not tag_start then
       break
     end
