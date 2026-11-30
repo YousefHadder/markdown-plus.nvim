@@ -1603,6 +1603,56 @@ describe("markdown-plus links", function()
         ]]
         assert.equals("Twitter Title", smart_paste._parse_title(html))
       end)
+
+      it("preserves greater-than characters in quoted meta titles", function()
+        local cases = {
+          { [[<meta property="og:title" content="A > B">]], "A > B" },
+          { [[<meta content='A > B' property='og:title'>]], "A > B" },
+          { [[<meta name="twitter:title" content="A > B">]], "A > B" },
+          { [[<meta content='A > B' name='twitter:title'>]], "A > B" },
+        }
+
+        for _, case in ipairs(cases) do
+          assert.equals(case[2], smart_paste._parse_title(case[1]))
+        end
+      end)
+
+      it("ignores malformed meta prefixes inside HTML comments", function()
+        local html = [[<!-- <meta isn't used here> --><meta property="og:title" content="Share title">]]
+        assert.equals("Share title", smart_paste._parse_title(html))
+      end)
+
+      it("ignores comment markers inside quoted attributes", function()
+        local html = [[<div data-comment="<!--"><meta property="og:title" content="Share title">]]
+        assert.equals("Share title", smart_paste._parse_title(html))
+      end)
+
+      it("ignores comment markers inside script text", function()
+        local html = [[<script>const text = "<!--";</script><meta property="og:title" content="Share title">]]
+        assert.equals("Share title", smart_paste._parse_title(html))
+      end)
+
+      it("ignores less-than text before title metadata", function()
+        local html = [[1<3 <meta property="og:title" content="Share title">]]
+        assert.equals("Share title", smart_paste._parse_title(html))
+      end)
+
+      it("handles repeated unterminated meta prefixes", function()
+        local html = string.rep("<meta ", 20000) .. "<title>Fallback Title</title>"
+        assert.equals("Fallback Title", smart_paste._parse_title(html))
+      end)
+
+      it("handles many complete non-title meta tags", function()
+        local html = string.rep([[<meta name="description" content="unrelated">]], 10000)
+          .. [[<meta property="og:title" content="Share title">]]
+        assert.equals("Share title", smart_paste._parse_title(html))
+      end)
+
+      it("handles many comments before title metadata", function()
+        local html = string.rep([[<!-- <meta isn't used here> -->]], 10000)
+          .. [[<meta property="og:title" content="Share title">]]
+        assert.equals("Share title", smart_paste._parse_title(html))
+      end)
     end)
 
     describe("_url_needs_brackets", function()

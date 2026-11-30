@@ -1076,6 +1076,10 @@ Smart paste reads a URL from your clipboard and automatically converts it
 to a markdown link by fetching the page title. This is opt-in and disabled
 by default.
 
+HTML title extraction scans metadata tags without repeatedly rescanning
+the remaining page; malformed or unterminated metadata cannot trigger
+quadratic rescans.
+
 Enable in configuration:
 >lua
     require('markdown-plus').setup({
