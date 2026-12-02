@@ -1079,6 +1079,9 @@ by default.
 Fetched and manually entered titles are escaped as Markdown link text so
 title content cannot close the link or become raw HTML.
 
+Responses are streamed with a 1 MiB cap, and automatic HTTP decompression
+is disabled to prevent compressed-response amplification.
+
 HTML title extraction scans metadata tags without repeatedly rescanning
 the remaining page; malformed or unterminated metadata cannot trigger
 quadratic rescans.
