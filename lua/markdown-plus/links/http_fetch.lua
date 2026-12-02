@@ -24,7 +24,6 @@ local function build_curl_base_cmd(timeout)
     "curl",
     "-fsS",
     "--globoff",
-    "--compressed",
     "-m",
     tostring(timeout),
     "--max-filesize",

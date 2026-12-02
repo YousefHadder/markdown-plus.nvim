@@ -2078,6 +2078,7 @@ describe("markdown-plus links", function()
       assert.are.equal("curl", cmd[1])
       assert.is_true(vim.tbl_contains(cmd, "--noproxy"))
       assert.is_true(vim.tbl_contains(cmd, "--globoff"))
+      assert.is_false(vim.tbl_contains(cmd, "--compressed"))
       -- Verify timeout is included
       local found_timeout = false
       for i, v in ipairs(cmd) do
