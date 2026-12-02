@@ -152,6 +152,24 @@ describe("markdown-plus smart paste", function()
       assert.truthy(line:find("%[My Page%]%(https://example%.com%)"))
     end)
 
+    it("escapes fetched titles before inserting them into Markdown link text", function()
+      local dangerous_title = [[\](javascript:alert(1)) [click](javascript:alert(2)) <img src=x onerror=alert(1)>]]
+      smart_paste.setup(enabled_config)
+      mock_clipboard("https://example.com")
+      schedule_spy = mocks.mock_schedule()
+      http_fetch.fetch_html_async = function(_, _, callback)
+        callback("<html><title>" .. dangerous_title .. "</title></html>", nil)
+      end
+
+      smart_paste.smart_paste()
+      schedule_spy.flush()
+
+      local escaped_title = string.rep("\\", 3)
+        .. "](javascript:alert(1)) \\[click\\](javascript:alert(2)) \\<img src=x onerror=alert(1)\\>"
+      local expected = "Hello[" .. escaped_title .. "](https://example.com) world"
+      assert.equals(expected, vim.api.nvim_buf_get_lines(0, 0, 1, false)[1])
+    end)
+
     it("prompts for title on fetch error", function()
       smart_paste.setup(enabled_config)
       mock_clipboard("https://example.com")
@@ -180,6 +198,26 @@ describe("markdown-plus smart paste", function()
 
       local line = vim.api.nvim_buf_get_lines(0, 0, 1, false)[1]
       assert.truthy(line:find("%[Custom Title%]%(https://example%.com%)"))
+    end)
+
+    it("escapes manually entered titles before inserting them into Markdown link text", function()
+      local dangerous_title = [[\](javascript:alert(1)) [click](javascript:alert(2)) <img src=x onerror=alert(1)>]]
+      smart_paste.setup(enabled_config)
+      mock_clipboard("https://example.com")
+      schedule_spy = mocks.mock_schedule()
+      http_fetch.fetch_html_async = function(_, _, callback)
+        callback(nil, "timeout")
+      end
+
+      smart_paste.smart_paste()
+      input_spy = mocks.mock_input({ dangerous_title })
+      schedule_spy.flush()
+      schedule_spy.flush()
+
+      local escaped_title = string.rep("\\", 3)
+        .. "](javascript:alert(1)) \\[click\\](javascript:alert(2)) \\<img src=x onerror=alert(1)\\>"
+      local expected = "Hello[" .. escaped_title .. "](https://example.com) world"
+      assert.equals(expected, vim.api.nvim_buf_get_lines(0, 0, 1, false)[1])
     end)
 
     it("prompts when no title found in HTML", function()
