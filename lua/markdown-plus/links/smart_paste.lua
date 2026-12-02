@@ -38,6 +38,13 @@ local function truncate_title(title)
   return title:sub(1, MAX_TITLE_LENGTH - 3) .. "..."
 end
 
+---Escape link-text syntax and raw HTML delimiters in a title
+---@param title string
+---@return string
+local function escape_title_for_markdown(title)
+  return title:gsub("\\", "\\\\"):gsub("%[", "\\["):gsub("%]", "\\]"):gsub("<", "\\<"):gsub(">", "\\>")
+end
+
 ---Check if URL needs angle bracket wrapping for markdown
 ---URLs with parentheses, spaces, or other special characters need wrapping
 ---@param url string URL to check
@@ -150,7 +157,7 @@ end
 ---@param placeholder string Original placeholder text
 ---@return nil
 local function replace_placeholder(bufnr, mark_id, url, title, placeholder)
-  local safe_title = truncate_title(title):gsub("%]", "\\]")
+  local safe_title = escape_title_for_markdown(truncate_title(title))
   local safe_url = format_url_for_markdown(url)
   local new_link = string.format("[%s](%s)", safe_title, safe_url)
   replace_at_mark(bufnr, mark_id, new_link, placeholder)
