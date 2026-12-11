@@ -241,4 +241,30 @@ describe("markdown-plus list whitespace", function()
       assert.are.equal(" ", shared.spaces_after_marker("1."))
     end)
   end)
+
+  describe("<Tab> nesting in shiftwidth mode (#471)", function()
+    it("nests under the padded content column", function()
+      shared.set_whitespace_config({ whitespace = "shiftwidth", whitespace_width = 4 })
+      vim.bo[buf].shiftwidth = 2
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "1.  First", "2.  Second" })
+      vim.api.nvim_win_set_cursor(0, { 2, 4 })
+
+      list.handle_tab()
+
+      assert.are.equal("    2.  Second", vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1])
+      assert.are.equal(8, vim.api.nvim_win_get_cursor(0)[2])
+    end)
+
+    it("outdents back to the parent's indent", function()
+      shared.set_whitespace_config({ whitespace = "shiftwidth", whitespace_width = 4 })
+      vim.bo[buf].shiftwidth = 2
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "1.  First", "    -   Child" })
+      vim.api.nvim_win_set_cursor(0, { 2, 8 })
+
+      list.handle_shift_tab()
+
+      assert.are.equal("2.  Child", vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1])
+      assert.are.equal(4, vim.api.nvim_win_get_cursor(0)[2])
+    end)
+  end)
 end)

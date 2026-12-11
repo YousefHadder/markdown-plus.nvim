@@ -34,15 +34,21 @@ function M.handle_tab()
     return
   end
 
-  -- Increase indentation
-  local indent_size = vim.fn.shiftwidth()
+  -- Nest under the previous sibling: CommonMark only treats the item as its child when it
+  -- starts at the sibling's content column. Without a sibling there is nothing to nest
+  -- under, so fall back to shiftwidth.
+  local lines, _ = handler_utils.get_context_lines(row, handler_utils.CONTEXT_LOOKBACK, 0)
+  local sibling, sibling_line = shared.find_previous_sibling(row, #list_info.indent, lines)
+  local new_indent_width = sibling and shared.get_nesting_col(sibling_line, sibling)
+    or #list_info.indent + vim.fn.shiftwidth()
+  local added = new_indent_width - #list_info.indent
 
-  local new_indent = list_info.indent .. string.rep(" ", indent_size)
+  local new_indent = list_info.indent .. string.rep(" ", added)
   local content = shared.extract_list_content(current_line, list_info)
   local new_line = new_indent .. list_info.full_marker .. shared.spaces_after_marker(list_info.full_marker) .. content
 
   utils.set_line(row, new_line)
-  utils.set_cursor(row, col + indent_size)
+  utils.set_cursor(row, col + added)
 end
 
 ---Handle Shift+Tab key for outdentation
@@ -64,28 +70,25 @@ function M.handle_shift_tab()
     return
   end
 
-  -- Decrease indentation
-  local indent_size = vim.fn.shiftwidth()
-
   -- Can't outdent if already at root level
   if #list_info.indent == 0 then
     return
   end
 
-  local remove = math.min(indent_size, #list_info.indent)
+  -- Return to the parent's indent. Children sit at the parent's content column, which is
+  -- rarely a multiple of shiftwidth (3 under "1. "), so subtracting shiftwidth would land
+  -- between levels. Without a parent, fall back to shiftwidth.
+  local lines, _ = handler_utils.get_context_lines(row, handler_utils.CONTEXT_LOOKBACK, 0)
+  local parent = shared.find_parent_item(row, #list_info.indent, lines)
+  local remove = parent and (#list_info.indent - #parent.indent) or math.min(vim.fn.shiftwidth(), #list_info.indent)
   local new_indent = list_info.indent:sub(1, #list_info.indent - remove)
   local content = shared.extract_list_content(current_line, list_info)
   local new_marker = list_info.full_marker
 
-  if handler_utils.smart_outdent_enabled() then
-    local target_indent = #new_indent
-    local lines, _ = handler_utils.get_context_lines(row, handler_utils.CONTEXT_LOOKBACK, 0)
-    local parent_list = shared.find_parent_list_at_indent(row, target_indent, lines)
-    if parent_list then
-      new_marker = parser.get_next_marker(parent_list)
-      if list_info.checkbox then
-        new_marker = new_marker .. " [" .. list_info.checkbox .. "]"
-      end
+  if handler_utils.smart_outdent_enabled() and parent and shared.is_orderable_type(parent.type) then
+    new_marker = parser.get_next_marker(parent)
+    if list_info.checkbox then
+      new_marker = new_marker .. " [" .. list_info.checkbox .. "]"
     end
   end
 
