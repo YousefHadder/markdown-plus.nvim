@@ -89,6 +89,82 @@ function M.get_content_start_col(list_info)
   return #list_info.indent + #list_info.full_marker + #spaces
 end
 
+---Column where a child of this item must start to nest under it (CommonMark list items).
+---This is the item's content column as written in the buffer: indent + marker + the 1-4
+---spaces that follow it. A checkbox is part of the item's content, so it does not count.
+---With no content, or 5+ spaces (indented code), CommonMark treats it as one space.
+---@param line string The item's line
+---@param list_info markdown-plus.ListInfo Parsed info for that line
+---@return number column 0-based column a nested child should start at
+function M.get_nesting_col(line, list_info)
+  local marker_end = #list_info.indent + #list_info.marker
+  local rest = line:sub(marker_end + 1)
+  local spaces = #(rest:match("^ *") or "")
+  if spaces == 0 or spaces > 4 or spaces == #rest then
+    spaces = 1
+  end
+  return marker_end + spaces
+end
+
+---Find the previous list item at the same indent, i.e. the item a <Tab> would nest under.
+---Scans backward from `row - 1` over deeper items, continuation text and blank lines; stops at
+---a shallower list item (that is the parent, so there is no sibling) or at less-or-equally
+---indented non-list text (the list ended).
+---@param row number Current row number (1-indexed)
+---@param indent number Indent width of the current item
+---@param lines table<number, string> Sparse absolute-row line map (missing keys stop scan)
+---@return markdown-plus.ListInfo|nil list_info Sibling list info, or nil if none
+---@return string|nil line Sibling line text
+function M.find_previous_sibling(row, indent, lines)
+  for i = row - 1, 1, -1 do
+    local line = lines[i]
+    if not line then
+      break
+    end
+
+    local list_info = parser.parse_list_line(line, i)
+    if list_info then
+      if #list_info.indent == indent then
+        return list_info, line
+      end
+      if #list_info.indent < indent then
+        break
+      end
+    elseif not line:match("^%s*$") and #(line:match("^(%s*)") or "") <= indent then
+      break
+    end
+  end
+
+  return nil
+end
+
+---Find the parent list item: the nearest previous list item indented less than `indent`.
+---Scans over deeper or same-level items, continuation text and blank lines; stops at
+---non-list text indented less than `indent` (the list ended).
+---@param row number Current row number (1-indexed)
+---@param indent number Indent width of the current item
+---@param lines table<number, string> Sparse absolute-row line map (missing keys stop scan)
+---@return markdown-plus.ListInfo|nil list_info Parent list info, or nil if none
+function M.find_parent_item(row, indent, lines)
+  for i = row - 1, 1, -1 do
+    local line = lines[i]
+    if not line then
+      break
+    end
+
+    local list_info = parser.parse_list_line(line, i)
+    if list_info then
+      if #list_info.indent < indent then
+        return list_info
+      end
+    elseif not line:match("^%s*$") and #(line:match("^(%s*)") or "") < indent then
+      break
+    end
+  end
+
+  return nil
+end
+
 ---Get the expected marker for a given index and list type
 ---@param list_type string Type of list (ordered, letter_lower, etc.)
 ---@param index number 1-based index in the list

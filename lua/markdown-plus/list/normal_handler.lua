@@ -117,15 +117,13 @@ function M.handle_normal_o()
 
   if handler_utils.smart_outdent_enabled() and not shared.is_orderable_type(list_info.type) then
     local current_indent = #list_info.indent
-    local indent_size = vim.fn.shiftwidth()
     local lines, line_count = handler_utils.get_context_lines(row)
     local max_scan_row = math.min(line_count, row + handler_utils.MAX_LAST_ITEM_LOOKAHEAD)
 
     if current_indent > 0 and is_last_item_at_indent(row, current_indent, lines, max_scan_row) then
-      local target_indent = math.max(0, current_indent - indent_size)
-      local parent_list = shared.find_parent_list_at_indent(row, target_indent, lines)
+      local parent_list = shared.find_parent_item(row, current_indent, lines)
 
-      if parent_list then
+      if parent_list and shared.is_orderable_type(parent_list.type) then
         local next_parent_marker = parser.get_next_marker(parent_list)
         local next_parent_line =
           handler_utils.build_list_prefix(parent_list.indent, next_parent_marker, parent_list.checkbox)
