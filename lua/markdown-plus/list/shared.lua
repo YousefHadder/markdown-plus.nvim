@@ -106,22 +106,54 @@ function M.get_nesting_col(line, list_info)
   return marker_end + spaces
 end
 
+---Check whether a line starts a block that can interrupt a paragraph, so it cannot be a lazy
+---continuation line: an ATX heading, a blockquote, a code fence, or a thematic break.
+---@param line string
+---@return boolean
+local function starts_block(line)
+  if line:match("^%s*#+%s") or line:match("^%s*#+$") or line:match("^%s*>") then
+    return true
+  end
+  if line:match("^%s*```") or line:match("^%s*~~~") then
+    return true
+  end
+  local compact = line:gsub("%s", "")
+  return compact:match("^%-%-%-+$") ~= nil or compact:match("^%*%*%*+$") ~= nil or compact:match("^___+$") ~= nil
+end
+
+---Find the list item that owns a lazy continuation line, i.e. text that wraps an item's
+---paragraph without being indented to its content column. Walks up the unbroken paragraph
+---(no blank lines, no block starts) that `row` belongs to and returns the row of the list item
+---that opens it.
+---@param row number Row of the unindented text line (1-indexed)
+---@param lines table<number, string> Sparse absolute-row line map (missing keys stop scan)
+---@return number|nil owner_row Row of the owning list item, or nil if the text is not lazy
+local function find_lazy_continuation_owner(row, lines)
+  for i = row, 1, -1 do
+    local line = lines[i]
+    if not line or line:match("^%s*$") or starts_block(line) then
+      return nil
+    end
+    if i < row and parser.parse_list_line(line, i) then
+      return i
+    end
+  end
+  return nil
+end
+
 ---Find the previous list item at the same indent, i.e. the item a <Tab> would nest under.
----Scans backward from `row - 1` over deeper items, continuation text and blank lines; stops at
----a shallower list item (that is the parent, so there is no sibling) or at less-or-equally
----indented non-list text (the list ended).
+---Scans backward from `row - 1` over deeper items, continuation text (including lazy
+---continuation lines) and blank lines; stops at a shallower list item (that is the parent, so
+---there is no sibling) or at less-or-equally indented non-list text (the list ended).
 ---@param row number Current row number (1-indexed)
 ---@param indent number Indent width of the current item
 ---@param lines table<number, string> Sparse absolute-row line map (missing keys stop scan)
 ---@return markdown-plus.ListInfo|nil list_info Sibling list info, or nil if none
 ---@return string|nil line Sibling line text
 function M.find_previous_sibling(row, indent, lines)
-  for i = row - 1, 1, -1 do
+  local i = row - 1
+  while lines[i] do
     local line = lines[i]
-    if not line then
-      break
-    end
-
     local list_info = parser.parse_list_line(line, i)
     if list_info then
       if #list_info.indent == indent then
@@ -131,35 +163,42 @@ function M.find_previous_sibling(row, indent, lines)
         break
       end
     elseif not line:match("^%s*$") and #(line:match("^(%s*)") or "") <= indent then
-      break
+      local owner = find_lazy_continuation_owner(i, lines)
+      if not owner then
+        break
+      end
+      i = owner + 1 -- resume the scan at the item that owns this paragraph
     end
+    i = i - 1
   end
 
   return nil
 end
 
 ---Find the parent list item: the nearest previous list item indented less than `indent`.
----Scans over deeper or same-level items, continuation text and blank lines; stops at
----non-list text indented less than `indent` (the list ended).
+---Scans over deeper or same-level items, continuation text (including lazy continuation lines)
+---and blank lines; stops at non-list text indented less than `indent` (the list ended).
 ---@param row number Current row number (1-indexed)
 ---@param indent number Indent width of the current item
 ---@param lines table<number, string> Sparse absolute-row line map (missing keys stop scan)
 ---@return markdown-plus.ListInfo|nil list_info Parent list info, or nil if none
 function M.find_parent_item(row, indent, lines)
-  for i = row - 1, 1, -1 do
+  local i = row - 1
+  while lines[i] do
     local line = lines[i]
-    if not line then
-      break
-    end
-
     local list_info = parser.parse_list_line(line, i)
     if list_info then
       if #list_info.indent < indent then
         return list_info
       end
     elseif not line:match("^%s*$") and #(line:match("^(%s*)") or "") < indent then
-      break
+      local owner = find_lazy_continuation_owner(i, lines)
+      if not owner then
+        break
+      end
+      i = owner + 1 -- resume the scan at the item that owns this paragraph
     end
+    i = i - 1
   end
 
   return nil

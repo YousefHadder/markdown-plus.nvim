@@ -2547,6 +2547,30 @@ describe("markdown-plus list management", function()
         local lines = tab({ "1. First", "   1. Child" }, { 2, 6 })
         assert.are.equal("     1. Child", lines[2])
       end)
+
+      it("finds the previous item across a lazy continuation line", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. long item", "wrapped text", "2. b" }, { 3, 3 })
+        assert.are.equal("   2. b", lines[3])
+      end)
+
+      it("finds a nested previous item's sibling across its lazy continuation line", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "   - x", "wrapped text", "2. b" }, { 4, 3 })
+        assert.are.equal("   2. b", lines[4])
+      end)
+
+      it("does not treat text after a blank line as a lazy continuation", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "", "plain paragraph", "2. b" }, { 4, 3 })
+        assert.are.equal("  2. b", lines[4])
+      end)
+
+      it("does not treat a heading as a lazy continuation", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "# Heading", "2. b" }, { 3, 3 })
+        assert.are.equal("  2. b", lines[3])
+      end)
     end)
 
     describe("on non-list lines", function()
@@ -3091,6 +3115,12 @@ describe("markdown-plus list management", function()
         local lines = shift_tab({ "1. Parent", "   - Child" }, { 2, 5 })
         list.setup({})
         assert.are.equal("- Child", lines[2])
+      end)
+
+      it("finds the parent across a lazy continuation line", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = shift_tab({ "1. Parent", "wrapped text", "   - Child" }, { 3, 5 })
+        assert.are.equal("2. Child", lines[3])
       end)
     end)
 
