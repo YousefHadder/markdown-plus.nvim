@@ -2566,6 +2566,25 @@ describe("markdown-plus list management", function()
         assert.are.equal("  2. b", lines[4])
       end)
 
+      it("matches the indent of the previous item's existing children", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "- a", "    - b", "- c" }, { 3, 2 })
+        assert.are.equal("    - c", lines[3])
+      end)
+
+      it("matches existing children nested past blank lines and their own children", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "", "    - b", "      - deep", "", "2. c" }, { 6, 3 })
+        assert.are.equal("    2. c", lines[6])
+      end)
+
+      it("uses the content column when existing children sit too deep to be children", function()
+        vim.bo[buf].shiftwidth = 2
+        -- 6 spaces under "- " is 4 past the content column: indented code, not a child item.
+        local lines = tab({ "- a", "", "      - code", "", "- c" }, { 5, 2 })
+        assert.are.equal("  - c", lines[5])
+      end)
+
       it("does not treat a heading as a lazy continuation", function()
         vim.bo[buf].shiftwidth = 2
         local lines = tab({ "1. a", "# Heading", "2. b" }, { 3, 3 })

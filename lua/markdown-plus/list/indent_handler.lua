@@ -35,11 +35,12 @@ function M.handle_tab()
   end
 
   -- Nest under the previous sibling: CommonMark only treats the item as its child when it
-  -- starts at the sibling's content column. Without a sibling there is nothing to nest
-  -- under, so fall back to shiftwidth.
+  -- starts at the sibling's content column, and if the sibling already has children the item
+  -- joins them at their indent. Without a sibling there is nothing to nest under, so fall
+  -- back to shiftwidth.
   local lines, _ = handler_utils.get_context_lines(row, handler_utils.CONTEXT_LOOKBACK, 0)
-  local sibling, sibling_line = shared.find_previous_sibling(row, #list_info.indent, lines)
-  local new_indent_width = sibling and shared.get_nesting_col(sibling_line, sibling)
+  local sibling, sibling_line, sibling_row = shared.find_previous_sibling(row, #list_info.indent, lines)
+  local new_indent_width = sibling and shared.get_child_col(sibling_row, sibling_line, sibling, row - 1, lines)
     or #list_info.indent + vim.fn.shiftwidth()
   local added = new_indent_width - #list_info.indent
 

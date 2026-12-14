@@ -150,6 +150,7 @@ end
 ---@param lines table<number, string> Sparse absolute-row line map (missing keys stop scan)
 ---@return markdown-plus.ListInfo|nil list_info Sibling list info, or nil if none
 ---@return string|nil line Sibling line text
+---@return number|nil sibling_row Sibling row number (1-indexed)
 function M.find_previous_sibling(row, indent, lines)
   local i = row - 1
   while lines[i] do
@@ -157,7 +158,7 @@ function M.find_previous_sibling(row, indent, lines)
     local list_info = parser.parse_list_line(line, i)
     if list_info then
       if #list_info.indent == indent then
-        return list_info, line
+        return list_info, line, i
       end
       if #list_info.indent < indent then
         break
@@ -173,6 +174,39 @@ function M.find_previous_sibling(row, indent, lines)
   end
 
   return nil
+end
+
+---Column a new child of a list item should start at. If the item already has children, use
+---their indent, so the new child joins them as a sibling; the plugin compares indents exactly,
+---so any other width would start a separate level. Otherwise use the item's content column.
+---Existing children only count when they sit where CommonMark allows a child: from the content
+---column to 3 spaces past it (4 or more past it is indented code).
+---@param item_row number Row of the item (1-indexed)
+---@param item_line string The item's line
+---@param item_info markdown-plus.ListInfo Parsed info for that line
+---@param end_row number Last row to scan for existing children (1-indexed)
+---@param lines table<number, string> Sparse absolute-row line map (missing keys stop scan)
+---@return number column 0-based column a new child should start at
+function M.get_child_col(item_row, item_line, item_info, end_row, lines)
+  local nesting_col = M.get_nesting_col(item_line, item_info)
+  for i = item_row + 1, end_row do
+    local line = lines[i]
+    if not line then
+      break
+    end
+
+    local list_info = parser.parse_list_line(line, i)
+    if list_info then
+      -- The first list item after this one is its first child if it is deeper.
+      local child_indent = #list_info.indent
+      if child_indent > #item_info.indent and child_indent >= nesting_col and child_indent <= nesting_col + 3 then
+        return child_indent
+      end
+      break
+    end
+  end
+
+  return nesting_col
 end
 
 ---Find the parent list item: the nearest previous list item indented less than `indent`.
