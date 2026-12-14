@@ -2799,6 +2799,40 @@ describe("markdown-plus list management", function()
       assert.are.equal("   2. ", lines[4])
     end)
 
+    it("continues a loose nested list when a sibling follows a blank line", function()
+      vim.bo[buf].shiftwidth = 2
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+        "1. Parent",
+        "",
+        "   - x",
+        "",
+        "   - y",
+      })
+      vim.api.nvim_win_set_cursor(0, { 3, 5 })
+
+      list.handle_normal_o()
+
+      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+      assert.are.equal("   - ", lines[4])
+    end)
+
+    it("creates next parent item when the last child of a loose list is followed by a blank line", function()
+      vim.bo[buf].shiftwidth = 2
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+        "1. Parent",
+        "",
+        "   - x",
+        "",
+        "2. Next",
+      })
+      vim.api.nvim_win_set_cursor(0, { 3, 5 })
+
+      list.handle_normal_o()
+
+      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+      assert.are.equal("2. ", lines[4])
+    end)
+
     it("creates next sibling child when current child is not last", function()
       vim.bo[buf].shiftwidth = 2
       vim.api.nvim_buf_set_lines(buf, 0, -1, false, {

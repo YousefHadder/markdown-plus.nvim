@@ -49,7 +49,9 @@ function M.handle_backspace()
   keymap_fallback.run("i", "<BS>")
 end
 
----Check whether the given row is the last list item at its indentation level
+---Check whether the given row is the last list item at its indentation level.
+---Blank lines do not end a list (loose lists separate items with them), so the scan looks
+---past them for a sibling; only a shallower item or less-or-equally indented text ends it.
 ---@param row number Current row (1-indexed)
 ---@param indent_level number Indentation width in spaces
 ---@param lines table<number, string> Sparse absolute-row line map
@@ -71,11 +73,7 @@ local function is_last_item_at_indent(row, indent_level, lines, max_scan_row)
       if next_indent < indent_level then
         return true
       end
-    else
-      if line:match("^%s*$") then
-        return true
-      end
-
+    elseif not line:match("^%s*$") then
       local line_indent = #(line:match("^(%s*)") or "")
       if line_indent <= indent_level then
         return true
