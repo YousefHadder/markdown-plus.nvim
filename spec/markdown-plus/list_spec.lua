@@ -2585,6 +2585,18 @@ describe("markdown-plus list management", function()
         assert.are.equal("  - c", lines[5])
       end)
 
+      it("ignores list-like lines inside fenced code when matching existing children", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "- a", "  ```", "    - code", "  ```", "- c" }, { 5, 2 })
+        assert.are.equal("  - c", lines[5])
+      end)
+
+      it("finds the real child after fenced code that contains list-like lines", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "   ~~~", "     - code", "   ~~~", "   - b", "2. c" }, { 6, 3 })
+        assert.are.equal("   2. c", lines[6])
+      end)
+
       it("does not treat a heading as a lazy continuation", function()
         vim.bo[buf].shiftwidth = 2
         local lines = tab({ "1. a", "# Heading", "2. b" }, { 3, 3 })

@@ -1,5 +1,6 @@
 -- Shared utilities for list handling modules
 local parser = require("markdown-plus.list.parser")
+local code_block_parser = require("markdown-plus.code_block.parser")
 local M = {}
 
 -- Constants for list types that support renumbering
@@ -106,6 +107,40 @@ function M.get_nesting_col(line, list_info)
   return marker_end + spaces
 end
 
+---Find the rows holding fenced code content in a line map, so list scans can skip list-like
+---lines inside code. Fence delimiter rows are not included: they are ordinary text to the scans.
+---The fence state is tracked from the first row of the window that contains `last_row`.
+---@param lines table<number, string> Sparse absolute-row line map
+---@param last_row number Last row to classify (1-indexed)
+---@return table<number, boolean> code_rows Set of rows inside fenced code
+function M.get_code_rows(lines, last_row)
+  local first_row = last_row
+  while lines[first_row - 1] do
+    first_row = first_row - 1
+  end
+
+  local code_rows = {}
+  local open_fence = nil
+  for i = first_row, last_row do
+    local line = lines[i]
+    if not line then
+      break
+    end
+
+    if open_fence then
+      if code_block_parser.parse_closing_fence(line, open_fence) then
+        open_fence = nil
+      else
+        code_rows[i] = true
+      end
+    else
+      open_fence = code_block_parser.parse_opening_fence(line)
+    end
+  end
+
+  return code_rows
+end
+
 ---Check whether a line starts a block that can interrupt a paragraph, so it cannot be a lazy
 ---continuation line: an ATX heading, a blockquote, a code fence, or a thematic break.
 ---@param line string
@@ -152,10 +187,12 @@ end
 ---@return string|nil line Sibling line text
 ---@return number|nil sibling_row Sibling row number (1-indexed)
 function M.find_previous_sibling(row, indent, lines)
+  local code_rows = M.get_code_rows(lines, row - 1)
   local i = row - 1
   while lines[i] do
     local line = lines[i]
-    local list_info = parser.parse_list_line(line, i)
+    -- Fenced code content is skipped: it is neither a list item nor text that ends the list.
+    local list_info = not code_rows[i] and parser.parse_list_line(line, i)
     if list_info then
       if #list_info.indent == indent then
         return list_info, line, i
@@ -163,7 +200,7 @@ function M.find_previous_sibling(row, indent, lines)
       if #list_info.indent < indent then
         break
       end
-    elseif not line:match("^%s*$") and #(line:match("^(%s*)") or "") <= indent then
+    elseif not code_rows[i] and not line:match("^%s*$") and #(line:match("^(%s*)") or "") <= indent then
       local owner = find_lazy_continuation_owner(i, lines)
       if not owner then
         break
@@ -189,13 +226,14 @@ end
 ---@return number column 0-based column a new child should start at
 function M.get_child_col(item_row, item_line, item_info, end_row, lines)
   local nesting_col = M.get_nesting_col(item_line, item_info)
+  local code_rows = M.get_code_rows(lines, end_row)
   for i = item_row + 1, end_row do
     local line = lines[i]
     if not line then
       break
     end
 
-    local list_info = parser.parse_list_line(line, i)
+    local list_info = not code_rows[i] and parser.parse_list_line(line, i)
     if list_info then
       -- The first list item after this one is its first child if it is deeper.
       local child_indent = #list_info.indent
@@ -217,15 +255,17 @@ end
 ---@param lines table<number, string> Sparse absolute-row line map (missing keys stop scan)
 ---@return markdown-plus.ListInfo|nil list_info Parent list info, or nil if none
 function M.find_parent_item(row, indent, lines)
+  local code_rows = M.get_code_rows(lines, row - 1)
   local i = row - 1
   while lines[i] do
     local line = lines[i]
-    local list_info = parser.parse_list_line(line, i)
+    -- Fenced code content is skipped: it is neither a list item nor text that ends the list.
+    local list_info = not code_rows[i] and parser.parse_list_line(line, i)
     if list_info then
       if #list_info.indent < indent then
         return list_info
       end
-    elseif not line:match("^%s*$") and #(line:match("^(%s*)") or "") < indent then
+    elseif not code_rows[i] and not line:match("^%s*$") and #(line:match("^(%s*)") or "") < indent then
       local owner = find_lazy_continuation_owner(i, lines)
       if not owner then
         break

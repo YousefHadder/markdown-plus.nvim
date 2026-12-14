@@ -58,13 +58,15 @@ end
 ---@param max_scan_row number Maximum row to scan forward
 ---@return boolean
 local function is_last_item_at_indent(row, indent_level, lines, max_scan_row)
+  local code_rows = shared.get_code_rows(lines, max_scan_row)
   for i = row + 1, max_scan_row do
     local line = lines[i]
     if not line then
       return true
     end
 
-    local next_list = parser.parse_list_line(line, i)
+    -- Fenced code content is skipped: it is neither a list item nor text that ends the list.
+    local next_list = not code_rows[i] and parser.parse_list_line(line, i)
     if next_list then
       local next_indent = #next_list.indent
       if next_indent == indent_level then
@@ -73,7 +75,7 @@ local function is_last_item_at_indent(row, indent_level, lines, max_scan_row)
       if next_indent < indent_level then
         return true
       end
-    elseif not line:match("^%s*$") then
+    elseif not code_rows[i] and not line:match("^%s*$") then
       local line_indent = #(line:match("^(%s*)") or "")
       if line_indent <= indent_level then
         return true
