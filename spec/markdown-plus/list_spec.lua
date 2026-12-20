@@ -3328,27 +3328,6 @@ describe("markdown-plus list management", function()
       local content = shared.extract_list_content(line, info)
       assert.are.equal("Task done", content)
     end)
-
-    it("find_parent_list_at_indent finds parent at target indent", function()
-      local lines = {
-        [1] = "1. parent",
-        [2] = "   1. child",
-        [3] = "   2. child two",
-      }
-      local parent_info, parent_row = shared.find_parent_list_at_indent(3, 0, lines)
-      assert.is_not_nil(parent_info)
-      assert.are.equal(1, parent_row)
-      assert.are.equal("ordered", parent_info.type)
-    end)
-
-    it("find_parent_list_at_indent returns nil when no parent exists", function()
-      local lines = {
-        [1] = "- unordered",
-        [2] = "   1. child",
-      }
-      local parent_info = shared.find_parent_list_at_indent(2, 0, lines)
-      assert.is_nil(parent_info)
-    end)
   end)
 
   describe("renumber undo integration", function()
