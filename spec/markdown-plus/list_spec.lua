@@ -2439,13 +2439,31 @@ describe("markdown-plus list management", function()
         assert.are.equal("  - Item", lines[1])
       end)
 
-      it("indents ordered list item by shiftwidth", function()
+      it("caps the indent of a first item at 3 spaces", function()
         vim.bo[buf].shiftwidth = 4
         vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "1. First item" })
         vim.api.nvim_win_set_cursor(0, { 1, 5 })
         list.handle_tab()
         local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-        assert.are.equal("    1. First item", lines[1])
+        assert.are.equal("   1. First item", lines[1])
+      end)
+
+      it("keeps a first item at 3 spaces when pressed again", function()
+        vim.bo[buf].shiftwidth = 2
+        vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "   - Item" })
+        vim.api.nvim_win_set_cursor(0, { 1, 5 })
+        list.handle_tab()
+        local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+        assert.are.equal("   - Item", lines[1])
+      end)
+
+      it("does not outdent an item that is already past 3 spaces", function()
+        vim.bo[buf].shiftwidth = 2
+        vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "      - Item" })
+        vim.api.nvim_win_set_cursor(0, { 1, 8 })
+        list.handle_tab()
+        local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+        assert.are.equal("      - Item", lines[1])
       end)
 
       it("indents checkbox list item", function()
@@ -2546,6 +2564,12 @@ describe("markdown-plus list management", function()
         vim.bo[buf].shiftwidth = 2
         local lines = tab({ "1. First", "   1. Child" }, { 2, 6 })
         assert.are.equal("     1. Child", lines[2])
+      end)
+
+      it("caps an only child at 3 spaces past the parent's content column", function()
+        vim.bo[buf].shiftwidth = 4
+        local lines = tab({ "1. First", "   1. Child" }, { 2, 6 })
+        assert.are.equal("      1. Child", lines[2])
       end)
 
       it("finds the previous item across a lazy continuation line", function()

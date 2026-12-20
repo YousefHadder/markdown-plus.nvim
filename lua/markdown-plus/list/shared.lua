@@ -254,6 +254,7 @@ end
 ---@param indent number Indent width of the current item
 ---@param lines table<number, string> Sparse absolute-row line map (missing keys stop scan)
 ---@return markdown-plus.ListInfo|nil list_info Parent list info, or nil if none
+---@return string|nil line Parent line text
 function M.find_parent_item(row, indent, lines)
   local code_rows = M.get_code_rows(lines, row - 1)
   local i = row - 1
@@ -263,7 +264,7 @@ function M.find_parent_item(row, indent, lines)
     local list_info = not code_rows[i] and parser.parse_list_line(line, i)
     if list_info then
       if #list_info.indent < indent then
-        return list_info
+        return list_info, line
       end
     elseif not code_rows[i] and not line:match("^%s*$") and #(line:match("^(%s*)") or "") < indent then
       local owner = find_lazy_continuation_owner(i, lines)

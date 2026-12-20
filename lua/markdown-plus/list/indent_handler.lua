@@ -36,13 +36,21 @@ function M.handle_tab()
 
   -- Nest under the previous sibling: CommonMark only treats the item as its child when it
   -- starts at the sibling's content column, and if the sibling already has children the item
-  -- joins them at their indent. Without a sibling there is nothing to nest under, so fall
-  -- back to shiftwidth.
+  -- joins them at their indent.
   local lines, _ = handler_utils.get_context_lines(row, handler_utils.CONTEXT_LOOKBACK, 0)
   local sibling, sibling_line, sibling_row = shared.find_previous_sibling(row, #list_info.indent, lines)
-  local new_indent_width = sibling and shared.get_child_col(sibling_row, sibling_line, sibling, row - 1, lines)
-    or #list_info.indent + vim.fn.shiftwidth()
-  local added = new_indent_width - #list_info.indent
+  local new_indent_width
+  if sibling then
+    new_indent_width = shared.get_child_col(sibling_row, sibling_line, sibling, row - 1, lines)
+  else
+    -- Nothing to nest under: fall back to shiftwidth, but stay within 3 spaces of where the
+    -- list may start. From 4 spaces on, GFM no longer reads the line as a list item.
+    local parent, parent_line = shared.find_parent_item(row, #list_info.indent, lines)
+    local max_indent = (parent and shared.get_nesting_col(parent_line, parent) or 0) + 3
+    new_indent_width = math.min(#list_info.indent + vim.fn.shiftwidth(), max_indent)
+  end
+  -- An item already past the limit stays where it is
+  local added = math.max(0, new_indent_width - #list_info.indent)
 
   local new_indent = list_info.indent .. string.rep(" ", added)
   local content = shared.extract_list_content(current_line, list_info)
