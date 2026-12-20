@@ -14,7 +14,7 @@
 [![GitHub stars](https://img.shields.io/github/stars/yousefhadder/markdown-plus.nvim?style=flat-square&logo=github)](https://github.com/yousefhadder/markdown-plus.nvim/stargazers)
 [![GitHub issues](https://img.shields.io/github/issues/yousefhadder/markdown-plus.nvim?style=flat-square&logo=github)](https://github.com/yousefhadder/markdown-plus.nvim/issues)
 <!-- ALL-CONTRIBUTORS-BADGE:START - Do not remove or modify this section -->
-[![All Contributors](https://img.shields.io/badge/all_contributors-21-orange.svg?style=flat-square)](#contributors-)
+[![All Contributors](https://img.shields.io/badge/all_contributors-22-orange.svg?style=flat-square)](#contributors-)
 <!-- ALL-CONTRIBUTORS-BADGE:END -->
 ![507DBB8A-996C-44B7-88BE-ABB7BC1BFD92_1_201_a](https://github.com/user-attachments/assets/8f6b9adf-13ce-4418-b6cf-1196784bda45)
 
@@ -296,6 +296,9 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/ArnallJM"><img src="https://avatars.githubusercontent.com/u/53935011?v=4&size=100" width="100px" height="100px" alt="ArnallJM"/><br /><sub><b>ArnallJM</b></sub></a><br /><a href="#ideas-ArnallJM" title="Ideas, Planning, & Feedback">🤔</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/One-In-Dark"><img src="https://avatars.githubusercontent.com/u/61355140?v=4&size=100" width="100px" height="100px" alt="One-In-Dark"/><br /><sub><b>One-In-Dark</b></sub></a><br /><a href="https://github.com/YousefHadder/markdown-plus.nvim/issues?q=author%3AOne-In-Dark" title="Bug reports">🐛</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/Necrom4"><img src="https://avatars.githubusercontent.com/u/162458559?v=4&size=100" width="100px" height="100px" alt="Diogo Pombeiro"/><br /><sub><b>Diogo Pombeiro</b></sub></a><br /><a href="https://github.com/YousefHadder/markdown-plus.nvim/commits?author=Necrom4" title="Code">💻</a></td>
+    </tr>
+    <tr>
+      <td align="center" valign="top" width="14.28%"><a href="http://ncrespo.com"><img src="https://avatars.githubusercontent.com/u/122305393?v=4&size=100" width="100px" height="100px" alt="Nicolas Crespo"/><br /><sub><b>Nicolas Crespo</b></sub></a><br /><a href="https://github.com/YousefHadder/markdown-plus.nvim/issues?q=author%3An-crespo" title="Bug reports">🐛</a> <a href="https://github.com/YousefHadder/markdown-plus.nvim/commits?author=n-crespo" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
