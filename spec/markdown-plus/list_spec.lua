@@ -2602,6 +2602,73 @@ describe("markdown-plus list management", function()
         local lines = tab({ "1. a", "# Heading", "2. b" }, { 3, 3 })
         assert.are.equal("  2. b", lines[3])
       end)
+
+      it("starts a new 1) child list at its first marker", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1) First", "2) Second" }, { 2, 3 })
+        assert.are.equal("   1) Second", lines[2])
+      end)
+
+      it("starts a new a. child list at its first marker", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "a. First", "b. Second" }, { 2, 3 })
+        assert.are.equal("   a. Second", lines[2])
+      end)
+
+      it("starts a new A. child list at its first marker", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "A. First", "B. Second" }, { 2, 3 })
+        assert.are.equal("   A. Second", lines[2])
+      end)
+
+      it("starts a new A) child list at its first marker", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "A) First", "B) Second" }, { 2, 3 })
+        assert.are.equal("   A) Second", lines[2])
+      end)
+
+      it("continues an existing child list of the same type", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "   1. b", "   2. c", "2. d" }, { 4, 3 })
+        assert.are.equal("   3. d", lines[4])
+      end)
+
+      it("continues the child list past a grandchild", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "   1. b", "      1. deep", "2. d" }, { 4, 3 })
+        assert.are.equal("   2. d", lines[4])
+      end)
+
+      it("starts a new list when the last child has another type", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "   1. b", "   - c", "2. d" }, { 4, 3 })
+        assert.are.equal("   1. d", lines[4])
+      end)
+
+      it("starts a new list when a paragraph ended the existing child list", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "   1. b", "", "   more about a", "2. d" }, { 5, 3 })
+        assert.are.equal("   1. d", lines[5])
+      end)
+
+      it("keeps the checkbox state", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. [ ] a", "2. [x] b" }, { 2, 7 })
+        assert.are.equal("   1. [x] b", lines[2])
+      end)
+
+      it("keeps a bullet marker as written", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "- a", "  - b", "* c" }, { 3, 2 })
+        assert.are.equal("  * c", lines[3])
+      end)
+
+      it("keeps the cursor on the same text character when the marker gets shorter", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines, cursor = tab({ "10. Ten", "11. Eleven" }, { 2, 6 })
+        assert.are.equal("    1. Eleven", lines[2])
+        assert.are.equal(9, cursor[2]) -- "11. El|even" -> "    1. El|even"
+      end)
     end)
 
     describe("on non-list lines", function()
