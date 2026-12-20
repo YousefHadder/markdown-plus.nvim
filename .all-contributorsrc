@@ -200,6 +200,16 @@
       "contributions": [
         "code"
       ]
+    },
+    {
+      "login": "n-crespo",
+      "name": "Nicolas Crespo",
+      "avatar_url": "https://avatars.githubusercontent.com/u/122305393?v=4",
+      "profile": "http://ncrespo.com",
+      "contributions": [
+        "bug",
+        "code"
+      ]
     }
   ],
   "contributorsPerLine": 7,
