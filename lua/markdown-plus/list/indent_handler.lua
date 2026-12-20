@@ -46,10 +46,32 @@ function M.handle_tab()
 
   local new_indent = list_info.indent .. string.rep(" ", added)
   local content = shared.extract_list_content(current_line, list_info)
-  local new_line = new_indent .. list_info.full_marker .. shared.spaces_after_marker(list_info.full_marker) .. content
+  local new_marker = list_info.full_marker
+
+  -- Continue the sibling's child list, or start a new one at its first marker. GFM only lets an
+  -- ordered list interrupt a paragraph when it starts at 1, so keeping "2." here would leave the
+  -- line as paragraph text until the debounced renumber runs.
+  if sibling and shared.is_orderable_type(list_info.type) then
+    local last_child = shared.find_previous_sibling(row, new_indent_width, lines)
+    if last_child and last_child.type == list_info.type then
+      new_marker = parser.get_next_marker(last_child)
+    else
+      new_marker = shared.get_marker_for_index(list_info.type, 1)
+    end
+    if list_info.checkbox then
+      new_marker = new_marker .. " [" .. list_info.checkbox .. "]"
+    end
+  end
+
+  local new_line = new_indent .. new_marker .. shared.spaces_after_marker(new_marker) .. content
 
   utils.set_line(row, new_line)
-  utils.set_cursor(row, col + added)
+
+  -- Adjust cursor position. Account for marker-length and pad-length changes so the
+  -- cursor tracks the content column under any whitespace mode.
+  local marker_delta = #new_marker - #list_info.full_marker
+  local pad_delta = #shared.spaces_after_marker(new_marker) - #shared.spaces_after_marker(list_info.full_marker)
+  utils.set_cursor(row, col + added + marker_delta + pad_delta)
 end
 
 ---Handle Shift+Tab key for outdentation

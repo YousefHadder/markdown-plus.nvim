@@ -251,7 +251,7 @@ describe("markdown-plus list whitespace", function()
 
       list.handle_tab()
 
-      assert.are.equal("    2.  Second", vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1])
+      assert.are.equal("    1.  Second", vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1])
       assert.are.equal(8, vim.api.nvim_win_get_cursor(0)[2])
     end)
 

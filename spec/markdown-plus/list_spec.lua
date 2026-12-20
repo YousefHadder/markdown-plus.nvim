@@ -2484,25 +2484,25 @@ describe("markdown-plus list management", function()
       it("nests under a 1. item at 3 spaces with shiftwidth=2", function()
         vim.bo[buf].shiftwidth = 2
         local lines = tab({ "1. First", "2. Second" }, { 2, 3 })
-        assert.are.equal("   2. Second", lines[2])
+        assert.are.equal("   1. Second", lines[2])
       end)
 
       it("nests under a 1. item at 3 spaces with shiftwidth=4", function()
         vim.bo[buf].shiftwidth = 4
         local lines = tab({ "1. First", "2. Second" }, { 2, 3 })
-        assert.are.equal("   2. Second", lines[2])
+        assert.are.equal("   1. Second", lines[2])
       end)
 
       it("nests under a 10. item at 4 spaces", function()
         vim.bo[buf].shiftwidth = 2
         local lines = tab({ "10. Ten", "11. Eleven" }, { 2, 4 })
-        assert.are.equal("    11. Eleven", lines[2])
+        assert.are.equal("    1. Eleven", lines[2])
       end)
 
       it("nests under a letter item at 3 spaces", function()
         vim.bo[buf].shiftwidth = 2
         local lines = tab({ "a) First", "b) Second" }, { 2, 3 })
-        assert.are.equal("   b) Second", lines[2])
+        assert.are.equal("   a) Second", lines[2])
       end)
 
       it("nests under a bullet item at 2 spaces", function()
@@ -2514,26 +2514,26 @@ describe("markdown-plus list management", function()
       it("ignores the checkbox when finding the content column", function()
         vim.bo[buf].shiftwidth = 4
         local lines = tab({ "1. [ ] First", "2. [ ] Second" }, { 2, 7 })
-        assert.are.equal("   2. [ ] Second", lines[2])
+        assert.are.equal("   1. [ ] Second", lines[2])
       end)
 
       it("uses the spaces actually written after the previous item's marker", function()
         vim.bo[buf].shiftwidth = 2
         local lines = tab({ "1.  First", "2.  Second" }, { 2, 4 })
         -- Indent follows the sibling's 2-space gap; the moved item's own gap is normalized as before.
-        assert.are.equal("    2. Second", lines[2])
+        assert.are.equal("    1. Second", lines[2])
       end)
 
       it("skips deeper items and blank lines to find the previous sibling", function()
         vim.bo[buf].shiftwidth = 2
         local lines = tab({ "1. First", "   - nested", "", "2. Second" }, { 4, 3 })
-        assert.are.equal("   2. Second", lines[4])
+        assert.are.equal("   1. Second", lines[4])
       end)
 
       it("nests relative to a sibling that is itself nested", function()
         vim.bo[buf].shiftwidth = 2
         local lines = tab({ "1. First", "   1. Child", "   2. Other" }, { 3, 6 })
-        assert.are.equal("      2. Other", lines[3])
+        assert.are.equal("      1. Other", lines[3])
       end)
 
       it("keeps the cursor on the same text character", function()
@@ -2551,13 +2551,13 @@ describe("markdown-plus list management", function()
       it("finds the previous item across a lazy continuation line", function()
         vim.bo[buf].shiftwidth = 2
         local lines = tab({ "1. long item", "wrapped text", "2. b" }, { 3, 3 })
-        assert.are.equal("   2. b", lines[3])
+        assert.are.equal("   1. b", lines[3])
       end)
 
       it("finds a nested previous item's sibling across its lazy continuation line", function()
         vim.bo[buf].shiftwidth = 2
         local lines = tab({ "1. a", "   - x", "wrapped text", "2. b" }, { 4, 3 })
-        assert.are.equal("   2. b", lines[4])
+        assert.are.equal("   1. b", lines[4])
       end)
 
       it("does not treat text after a blank line as a lazy continuation", function()
@@ -2575,7 +2575,7 @@ describe("markdown-plus list management", function()
       it("matches existing children nested past blank lines and their own children", function()
         vim.bo[buf].shiftwidth = 2
         local lines = tab({ "1. a", "", "    - b", "      - deep", "", "2. c" }, { 6, 3 })
-        assert.are.equal("    2. c", lines[6])
+        assert.are.equal("    1. c", lines[6])
       end)
 
       it("uses the content column when existing children sit too deep to be children", function()
@@ -2594,7 +2594,7 @@ describe("markdown-plus list management", function()
       it("finds the real child after fenced code that contains list-like lines", function()
         vim.bo[buf].shiftwidth = 2
         local lines = tab({ "1. a", "   ~~~", "     - code", "   ~~~", "   - b", "2. c" }, { 6, 3 })
-        assert.are.equal("   2. c", lines[6])
+        assert.are.equal("   1. c", lines[6])
       end)
 
       it("does not treat a heading as a lazy continuation", function()
