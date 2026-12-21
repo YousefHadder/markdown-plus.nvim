@@ -300,6 +300,35 @@ function M.get_marker_for_index(list_type, index)
   return ""
 end
 
+---Marker for an item that <Tab> nests under `sibling`. An ordered item continues the sibling's
+---child list, or starts a new one at its first marker ("1.", "a)", ...). GFM allows only lists
+---starting with 1 to interrupt paragraphs, so keeping "2." would leave the line as paragraph text
+---until the debounced renumber runs. Unordered items, and items with nothing to nest under, keep
+---their marker.
+---@param list_info markdown-plus.ListInfo Parsed info for the item being nested
+---@param sibling markdown-plus.ListInfo|nil The item it nests under, or nil if there is none
+---@param new_indent_width number Indent the item is nested at
+---@param row number Row of the item (1-indexed)
+---@param lines table<number, string> Sparse absolute-row line map (missing keys stop scan)
+---@return string marker The full marker, including the item's checkbox if it has one
+function M.get_nested_marker(list_info, sibling, new_indent_width, row, lines)
+  if not sibling or not M.is_orderable_type(list_info.type) then
+    return list_info.full_marker
+  end
+
+  local marker
+  local last_child = M.find_previous_sibling(row, new_indent_width, lines)
+  if last_child and last_child.type == list_info.type then
+    marker = parser.get_next_marker(last_child)
+  else
+    marker = M.get_marker_for_index(list_info.type, 1)
+  end
+  if list_info.checkbox then
+    marker = marker .. " [" .. list_info.checkbox .. "]"
+  end
+  return marker
+end
+
 ---Find parent list item by looking upward from current line
 ---Checks if a line is a continuation line of a list item by looking for a parent
 ---@param line string The line to check

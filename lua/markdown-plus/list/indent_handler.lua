@@ -54,22 +54,7 @@ function M.handle_tab()
 
   local new_indent = list_info.indent .. string.rep(" ", added)
   local content = shared.extract_list_content(current_line, list_info)
-  local new_marker = list_info.full_marker
-
-  -- Continue the sibling's child list, or start a new one at its first marker. GFM only lets an
-  -- ordered list interrupt a paragraph when it starts at 1, so keeping "2." here would leave the
-  -- line as paragraph text until the debounced renumber runs.
-  if sibling and shared.is_orderable_type(list_info.type) then
-    local last_child = shared.find_previous_sibling(row, new_indent_width, lines)
-    if last_child and last_child.type == list_info.type then
-      new_marker = parser.get_next_marker(last_child)
-    else
-      new_marker = shared.get_marker_for_index(list_info.type, 1)
-    end
-    if list_info.checkbox then
-      new_marker = new_marker .. " [" .. list_info.checkbox .. "]"
-    end
-  end
+  local new_marker = shared.get_nested_marker(list_info, sibling, new_indent_width, row, lines)
 
   local new_line = new_indent .. new_marker .. shared.spaces_after_marker(new_marker) .. content
 
