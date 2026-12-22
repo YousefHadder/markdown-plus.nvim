@@ -49,20 +49,24 @@ function M.handle_backspace()
   keymap_fallback.run("i", "<BS>")
 end
 
----Check whether the given row is the last list item at its indentation level
+---Check whether the given row is the last list item at its indentation level.
+---Blank lines do not end a list (loose lists separate items with them), so the scan looks
+---past them for a sibling; only a shallower item or less-or-equally indented text ends it.
 ---@param row number Current row (1-indexed)
 ---@param indent_level number Indentation width in spaces
 ---@param lines table<number, string> Sparse absolute-row line map
 ---@param max_scan_row number Maximum row to scan forward
 ---@return boolean
 local function is_last_item_at_indent(row, indent_level, lines, max_scan_row)
+  local code_rows = shared.get_code_rows(lines, max_scan_row)
   for i = row + 1, max_scan_row do
     local line = lines[i]
     if not line then
       return true
     end
 
-    local next_list = parser.parse_list_line(line, i)
+    -- Fenced code content is skipped: it is neither a list item nor text that ends the list.
+    local next_list = not code_rows[i] and parser.parse_list_line(line, i)
     if next_list then
       local next_indent = #next_list.indent
       if next_indent == indent_level then
@@ -71,11 +75,7 @@ local function is_last_item_at_indent(row, indent_level, lines, max_scan_row)
       if next_indent < indent_level then
         return true
       end
-    else
-      if line:match("^%s*$") then
-        return true
-      end
-
+    elseif not code_rows[i] and not line:match("^%s*$") then
       local line_indent = #(line:match("^(%s*)") or "")
       if line_indent <= indent_level then
         return true
@@ -117,15 +117,13 @@ function M.handle_normal_o()
 
   if handler_utils.smart_outdent_enabled() and not shared.is_orderable_type(list_info.type) then
     local current_indent = #list_info.indent
-    local indent_size = vim.fn.shiftwidth()
     local lines, line_count = handler_utils.get_context_lines(row)
     local max_scan_row = math.min(line_count, row + handler_utils.MAX_LAST_ITEM_LOOKAHEAD)
 
     if current_indent > 0 and is_last_item_at_indent(row, current_indent, lines, max_scan_row) then
-      local target_indent = math.max(0, current_indent - indent_size)
-      local parent_list = shared.find_parent_list_at_indent(row, target_indent, lines)
+      local parent_list = shared.find_parent_item(row, current_indent, lines)
 
-      if parent_list then
+      if parent_list and shared.is_orderable_type(parent_list.type) then
         local next_parent_marker = parser.get_next_marker(parent_list)
         local next_parent_line =
           handler_utils.build_list_prefix(parent_list.indent, next_parent_marker, parent_list.checkbox)
