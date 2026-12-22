@@ -593,15 +593,27 @@ items when you're actually in a list. Outside of lists, it behaves normally.
 INDENTATION ~
 
 Use `<Tab>` and `<S-Tab>` in insert mode to indent/dedent list items.
-All list types maintain their marker style when indented:
+
+`<Tab>` nests an item at the previous item's content column, which is where
+that item's text starts:
 
 >markdown
-    - Item
-      - Sub-item|          <Tab>    - Item
-      - Another                       - Sub-item
-                                        - |
-                                      - Another
+    1. First               <Tab>    1. First
+    2. Second|                         1. Second|
 <
+
+The indent therefore depends on the previous item's marker:
+
+    Previous item    Indent ~
+    `- Item`           2 spaces
+    `1. Item`          3 spaces
+    `10. Item`         4 spaces
+
+If the previous item already has nested items, the new one lines up with them.
+
+`<Tab>` only falls back to 'shiftwidth' when there is no item above to nest
+under. That indent is capped at 3 spaces, because GFM does not read a line
+indented further as a list item.
 
 Outside of lists, `<Tab>` and `<S-Tab>` insert/remove indentation normally.
 
@@ -612,7 +624,7 @@ parent ordered marker automatically:
 
 >markdown
     1. Buy groceries
-      - [x] Eggs|          <S-Tab>   2. [x] Eggs
+       - [x] Eggs|         <S-Tab>   2. [x] Eggs
 <
 
 When pressing `o` on the last nested child, markdown-plus also continues the
@@ -2292,8 +2304,7 @@ markdown-plus.list.handle_normal_o()
     Handles 'o' key in normal mode for creating new list items below.
     With `list.smart_outdent = true`, pressing `o` on the last item of a nested
     *unordered* list continues the parent ordered item instead of creating
-    another child, when that parent is at max(0, child_indent - shiftwidth).
-    A nested *ordered* list always continues itself.
+    another child. A nested *ordered* list always continues itself.
 
                                          *markdown-plus.list.handle_normal_O*
 markdown-plus.list.handle_normal_O()

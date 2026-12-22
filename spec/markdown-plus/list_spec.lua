@@ -2439,13 +2439,31 @@ describe("markdown-plus list management", function()
         assert.are.equal("  - Item", lines[1])
       end)
 
-      it("indents ordered list item by shiftwidth", function()
+      it("caps the indent of a first item at 3 spaces", function()
         vim.bo[buf].shiftwidth = 4
         vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "1. First item" })
         vim.api.nvim_win_set_cursor(0, { 1, 5 })
         list.handle_tab()
         local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-        assert.are.equal("    1. First item", lines[1])
+        assert.are.equal("   1. First item", lines[1])
+      end)
+
+      it("keeps a first item at 3 spaces when pressed again", function()
+        vim.bo[buf].shiftwidth = 2
+        vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "   - Item" })
+        vim.api.nvim_win_set_cursor(0, { 1, 5 })
+        list.handle_tab()
+        local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+        assert.are.equal("   - Item", lines[1])
+      end)
+
+      it("does not outdent an item that is already past 3 spaces", function()
+        vim.bo[buf].shiftwidth = 2
+        vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "      - Item" })
+        vim.api.nvim_win_set_cursor(0, { 1, 8 })
+        list.handle_tab()
+        local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+        assert.are.equal("      - Item", lines[1])
       end)
 
       it("indents checkbox list item", function()
@@ -2464,6 +2482,216 @@ describe("markdown-plus list management", function()
         list.handle_tab()
         local cursor = vim.api.nvim_win_get_cursor(0)
         assert.are.equal(6, cursor[2]) -- original 4 + 2 (shiftwidth)
+      end)
+    end)
+
+    -- CommonMark only nests an item under the previous one when it starts at that item's
+    -- content column (indent + marker + following spaces), so <Tab> must indent to that
+    -- column rather than by shiftwidth (#471).
+    describe("indenting to the previous item's content column", function()
+      ---@param lines string[]
+      ---@param cursor integer[]
+      ---@return string[] lines, integer[] cursor
+      local function tab(lines, cursor)
+        vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+        vim.api.nvim_win_set_cursor(0, cursor)
+        list.handle_tab()
+        return vim.api.nvim_buf_get_lines(buf, 0, -1, false), vim.api.nvim_win_get_cursor(0)
+      end
+
+      it("nests under a 1. item at 3 spaces with shiftwidth=2", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. First", "2. Second" }, { 2, 3 })
+        assert.are.equal("   1. Second", lines[2])
+      end)
+
+      it("nests under a 1. item at 3 spaces with shiftwidth=4", function()
+        vim.bo[buf].shiftwidth = 4
+        local lines = tab({ "1. First", "2. Second" }, { 2, 3 })
+        assert.are.equal("   1. Second", lines[2])
+      end)
+
+      it("nests under a 10. item at 4 spaces", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "10. Ten", "11. Eleven" }, { 2, 4 })
+        assert.are.equal("    1. Eleven", lines[2])
+      end)
+
+      it("nests under a letter item at 3 spaces", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "a) First", "b) Second" }, { 2, 3 })
+        assert.are.equal("   a) Second", lines[2])
+      end)
+
+      it("nests under a bullet item at 2 spaces", function()
+        vim.bo[buf].shiftwidth = 4
+        local lines = tab({ "- First", "- Second" }, { 2, 2 })
+        assert.are.equal("  - Second", lines[2])
+      end)
+
+      it("ignores the checkbox when finding the content column", function()
+        vim.bo[buf].shiftwidth = 4
+        local lines = tab({ "1. [ ] First", "2. [ ] Second" }, { 2, 7 })
+        assert.are.equal("   1. [ ] Second", lines[2])
+      end)
+
+      it("uses the spaces actually written after the previous item's marker", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1.  First", "2.  Second" }, { 2, 4 })
+        -- Indent follows the sibling's 2-space gap; the moved item's own gap is normalized as before.
+        assert.are.equal("    1. Second", lines[2])
+      end)
+
+      it("skips deeper items and blank lines to find the previous sibling", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. First", "   - nested", "", "2. Second" }, { 4, 3 })
+        assert.are.equal("   1. Second", lines[4])
+      end)
+
+      it("nests relative to a sibling that is itself nested", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. First", "   1. Child", "   2. Other" }, { 3, 6 })
+        assert.are.equal("      1. Other", lines[3])
+      end)
+
+      it("keeps the cursor on the same text character", function()
+        vim.bo[buf].shiftwidth = 2
+        local _, cursor = tab({ "1. First", "2. Second" }, { 2, 3 })
+        assert.are.equal(6, cursor[2])
+      end)
+
+      it("falls back to shiftwidth when the previous item is the parent", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. First", "   1. Child" }, { 2, 6 })
+        assert.are.equal("     1. Child", lines[2])
+      end)
+
+      it("caps an only child at 3 spaces past the parent's content column", function()
+        vim.bo[buf].shiftwidth = 4
+        local lines = tab({ "1. First", "   1. Child" }, { 2, 6 })
+        assert.are.equal("      1. Child", lines[2])
+      end)
+
+      it("finds the previous item across a lazy continuation line", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. long item", "wrapped text", "2. b" }, { 3, 3 })
+        assert.are.equal("   1. b", lines[3])
+      end)
+
+      it("finds a nested previous item's sibling across its lazy continuation line", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "   - x", "wrapped text", "2. b" }, { 4, 3 })
+        assert.are.equal("   1. b", lines[4])
+      end)
+
+      it("does not treat text after a blank line as a lazy continuation", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "", "plain paragraph", "2. b" }, { 4, 3 })
+        assert.are.equal("  2. b", lines[4])
+      end)
+
+      it("matches the indent of the previous item's existing children", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "- a", "    - b", "- c" }, { 3, 2 })
+        assert.are.equal("    - c", lines[3])
+      end)
+
+      it("matches existing children nested past blank lines and their own children", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "", "    - b", "      - deep", "", "2. c" }, { 6, 3 })
+        assert.are.equal("    1. c", lines[6])
+      end)
+
+      it("uses the content column when existing children sit too deep to be children", function()
+        vim.bo[buf].shiftwidth = 2
+        -- 6 spaces under "- " is 4 past the content column: indented code, not a child item.
+        local lines = tab({ "- a", "", "      - code", "", "- c" }, { 5, 2 })
+        assert.are.equal("  - c", lines[5])
+      end)
+
+      it("ignores list-like lines inside fenced code when matching existing children", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "- a", "  ```", "    - code", "  ```", "- c" }, { 5, 2 })
+        assert.are.equal("  - c", lines[5])
+      end)
+
+      it("finds the real child after fenced code that contains list-like lines", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "   ~~~", "     - code", "   ~~~", "   - b", "2. c" }, { 6, 3 })
+        assert.are.equal("   1. c", lines[6])
+      end)
+
+      it("does not treat a heading as a lazy continuation", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "# Heading", "2. b" }, { 3, 3 })
+        assert.are.equal("  2. b", lines[3])
+      end)
+
+      it("starts a new 1) child list at its first marker", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1) First", "2) Second" }, { 2, 3 })
+        assert.are.equal("   1) Second", lines[2])
+      end)
+
+      it("starts a new a. child list at its first marker", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "a. First", "b. Second" }, { 2, 3 })
+        assert.are.equal("   a. Second", lines[2])
+      end)
+
+      it("starts a new A. child list at its first marker", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "A. First", "B. Second" }, { 2, 3 })
+        assert.are.equal("   A. Second", lines[2])
+      end)
+
+      it("starts a new A) child list at its first marker", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "A) First", "B) Second" }, { 2, 3 })
+        assert.are.equal("   A) Second", lines[2])
+      end)
+
+      it("continues an existing child list of the same type", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "   1. b", "   2. c", "2. d" }, { 4, 3 })
+        assert.are.equal("   3. d", lines[4])
+      end)
+
+      it("continues the child list past a grandchild", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "   1. b", "      1. deep", "2. d" }, { 4, 3 })
+        assert.are.equal("   2. d", lines[4])
+      end)
+
+      it("starts a new list when the last child has another type", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "   1. b", "   - c", "2. d" }, { 4, 3 })
+        assert.are.equal("   1. d", lines[4])
+      end)
+
+      it("starts a new list when a paragraph ended the existing child list", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. a", "   1. b", "", "   more about a", "2. d" }, { 5, 3 })
+        assert.are.equal("   1. d", lines[5])
+      end)
+
+      it("keeps the checkbox state", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "1. [ ] a", "2. [x] b" }, { 2, 7 })
+        assert.are.equal("   1. [x] b", lines[2])
+      end)
+
+      it("keeps a bullet marker as written", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = tab({ "- a", "  - b", "* c" }, { 3, 2 })
+        assert.are.equal("  * c", lines[3])
+      end)
+
+      it("keeps the cursor on the same text character when the marker gets shorter", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines, cursor = tab({ "10. Ten", "11. Eleven" }, { 2, 6 })
+        assert.are.equal("    1. Eleven", lines[2])
+        assert.are.equal(9, cursor[2]) -- "11. El|even" -> "    1. El|even"
       end)
     end)
 
@@ -2687,6 +2915,70 @@ describe("markdown-plus list management", function()
       assert.are.equal("2. ", lines[4])
     end)
 
+    it("creates next parent item when the last child sits at the content column (#471)", function()
+      vim.bo[buf].shiftwidth = 2
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+        "1. Parent",
+        "   - Child one",
+        "   - Child two",
+      })
+      vim.api.nvim_win_set_cursor(0, { 3, 5 })
+
+      list.handle_normal_o()
+
+      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+      assert.are.equal("2. ", lines[4])
+    end)
+
+    it("creates next parent item two levels deep at the content column (#471)", function()
+      vim.bo[buf].shiftwidth = 2
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+        "1. Parent",
+        "   1. Child",
+        "      - Grandchild",
+      })
+      vim.api.nvim_win_set_cursor(0, { 3, 8 })
+
+      list.handle_normal_o()
+
+      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+      assert.are.equal("   2. ", lines[4])
+    end)
+
+    it("continues a loose nested list when a sibling follows a blank line", function()
+      vim.bo[buf].shiftwidth = 2
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+        "1. Parent",
+        "",
+        "   - x",
+        "",
+        "   - y",
+      })
+      vim.api.nvim_win_set_cursor(0, { 3, 5 })
+
+      list.handle_normal_o()
+
+      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+      assert.are.equal("   - ", lines[4])
+    end)
+
+    it("creates next parent item when the last child of a loose list is followed by a blank line", function()
+      vim.bo[buf].shiftwidth = 2
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+        "1. Parent",
+        "",
+        "   - x",
+        "",
+        "2. Next",
+      })
+      vim.api.nvim_win_set_cursor(0, { 3, 5 })
+
+      list.handle_normal_o()
+
+      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+      assert.are.equal("2. ", lines[4])
+    end)
+
     it("creates next sibling child when current child is not last", function()
       vim.bo[buf].shiftwidth = 2
       vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
@@ -2890,6 +3182,70 @@ describe("markdown-plus list management", function()
       end)
     end)
 
+    -- Children nested at the parent's content column (what <Tab> now produces, and what
+    -- prettier/mdformat write) must outdent back to the parent's indent, not by shiftwidth (#471).
+    describe("returning to the parent's indent", function()
+      ---@param lines string[]
+      ---@param cursor integer[]
+      ---@return string[] lines, integer[] cursor
+      local function shift_tab(lines, cursor)
+        vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+        vim.api.nvim_win_set_cursor(0, cursor)
+        list.handle_shift_tab()
+        return vim.api.nvim_buf_get_lines(buf, 0, -1, false), vim.api.nvim_win_get_cursor(0)
+      end
+
+      it("outdents a 3-space child under 1. to the root with shiftwidth=2", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = shift_tab({ "1. Parent", "   - Child" }, { 2, 5 })
+        assert.are.equal("2. Child", lines[2])
+      end)
+
+      it("outdents a 4-space child under 10. to the root", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = shift_tab({ "10. Parent", "    - Child" }, { 2, 6 })
+        assert.are.equal("11. Child", lines[2])
+      end)
+
+      it("outdents one level from two levels deep", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = shift_tab({ "1. Parent", "   1. Child", "      - Grandchild" }, { 3, 8 })
+        assert.are.equal("   2. Grandchild", lines[3])
+      end)
+
+      it("outdents under a bullet parent", function()
+        vim.bo[buf].shiftwidth = 4
+        local lines = shift_tab({ "- Parent", "  - Child" }, { 2, 4 })
+        assert.are.equal("- Child", lines[2])
+      end)
+
+      it("finds the parent across a blank line and continuation text", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = shift_tab({ "1. Parent", "   more parent text", "", "   - Child" }, { 4, 5 })
+        assert.are.equal("2. Child", lines[4])
+      end)
+
+      it("keeps the cursor on the same text character", function()
+        vim.bo[buf].shiftwidth = 2
+        local _, cursor = shift_tab({ "1. Parent", "   - Child" }, { 2, 7 })
+        assert.are.equal(5, cursor[2]) -- "Ch|ild": col 7 -> col 5 in "2. Child"
+      end)
+
+      it("keeps the marker when smart_outdent is disabled", function()
+        list.setup({ list = { smart_outdent = false } })
+        vim.bo[buf].shiftwidth = 2
+        local lines = shift_tab({ "1. Parent", "   - Child" }, { 2, 5 })
+        list.setup({})
+        assert.are.equal("- Child", lines[2])
+      end)
+
+      it("finds the parent across a lazy continuation line", function()
+        vim.bo[buf].shiftwidth = 2
+        local lines = shift_tab({ "1. Parent", "wrapped text", "   - Child" }, { 3, 5 })
+        assert.are.equal("2. Child", lines[3])
+      end)
+    end)
+
     describe("on non-list lines", function()
       it("falls through to default Shift-Tab behavior (does not modify buffer directly)", function()
         vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "    Regular text" })
@@ -2971,27 +3327,6 @@ describe("markdown-plus list management", function()
       assert.is_not_nil(info)
       local content = shared.extract_list_content(line, info)
       assert.are.equal("Task done", content)
-    end)
-
-    it("find_parent_list_at_indent finds parent at target indent", function()
-      local lines = {
-        [1] = "1. parent",
-        [2] = "   1. child",
-        [3] = "   2. child two",
-      }
-      local parent_info, parent_row = shared.find_parent_list_at_indent(3, 0, lines)
-      assert.is_not_nil(parent_info)
-      assert.are.equal(1, parent_row)
-      assert.are.equal("ordered", parent_info.type)
-    end)
-
-    it("find_parent_list_at_indent returns nil when no parent exists", function()
-      local lines = {
-        [1] = "- unordered",
-        [2] = "   1. child",
-      }
-      local parent_info = shared.find_parent_list_at_indent(2, 0, lines)
-      assert.is_nil(parent_info)
     end)
   end)
 
