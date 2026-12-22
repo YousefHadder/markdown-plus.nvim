@@ -1,7 +1,7 @@
 name: PR Title
 
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - edited
@@ -15,4 +15,3 @@ permissions:
 jobs:
   pr-title:
     uses: folke/github/.github/workflows/pr.yml@main
-    secrets: inherit
